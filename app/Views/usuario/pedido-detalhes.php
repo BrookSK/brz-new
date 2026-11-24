@@ -138,7 +138,20 @@ $badgePedidoLabel = formatStatusLabel((string) ($pedido['status'] ?? ''));
                             $trk = trim((string) ($pedido['tracking_code'] ?? ''));
                             $trkFonte = trim((string) ($pedido['tracking_source'] ?? ''));
                             $trkUrl = trim((string) ($pedido['tracking_label_url'] ?? ''));
+                            // Correios Internacional: o rastreio só é liberado ao cliente quando
+                            // o pacote entra em um container. Até lá, ocultar o código.
+                            $trkOculto = '';
+                            if ($trk !== '' && !empty($pedido['tracking_aguardando_container'])) {
+                                $trkOculto = $trk;
+                                $trk = '';
+                            }
                             ?>
+                            <?php if ($trkOculto !== ''): ?>
+                                <div class="alert alert-light border mb-3 small">
+                                    <i class="fas fa-box me-1"></i>
+                                    <?= __('user_order_details.tracking_pending_dispatch', 'Sua etiqueta de envio já foi gerada. O código de rastreio ficará disponível assim que sua caixa for despachada.') ?>
+                                </div>
+                            <?php endif; ?>
                             <?php if ($trk !== ''): ?>
                                 <div class="alert alert-light border mb-3">
                                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2">
@@ -185,7 +198,14 @@ $badgePedidoLabel = formatStatusLabel((string) ($pedido['status'] ?? ''));
                                                 }
                                                 ?>
                                                 <h6><?= htmlspecialchars($labelSt) ?></h6>
-                                                <p class="mb-0"><?= htmlspecialchars($item['observacao'] ?? __('user_order_details.no_notes', 'Sem observação')) ?></p>
+                                                <?php
+                                                $obsItem = (string) ($item['observacao'] ?? __('user_order_details.no_notes', 'Sem observação'));
+                                                if ($trkOculto !== '') {
+                                                    // Não vazar o rastreio retido pela observação do histórico.
+                                                    $obsItem = str_ireplace($trkOculto, '***', $obsItem);
+                                                }
+                                                ?>
+                                                <p class="mb-0"><?= htmlspecialchars($obsItem) ?></p>
                                                 <small><?= htmlspecialchars($dtOut) ?> - <?= __('user_order_details.by', 'Por:') ?> <?= htmlspecialchars($item['usuario_alterou'] ?? __('user_order_details.system', 'Sistema')) ?></small>
                                             </div>
                                         </div>

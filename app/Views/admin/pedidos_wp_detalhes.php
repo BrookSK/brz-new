@@ -91,6 +91,31 @@ if (!in_array($source, ['br','red','us'], true)) $source = 'br';
 <?php endif; ?>
 
 <div class="card mb-3">
+    <div class="card-header"><strong><?= __('admin.orders_wp.details.box_measures_title', 'Caixa para a etiqueta W-Express') ?></strong></div>
+    <div class="card-body">
+        <div class="small text-muted mb-2"><?= __('admin.orders_wp.details.box_measures_hint', 'Obrigatório: informe o peso e as medidas reais da caixa fechada. A etiqueta não é gerada sem eles.') ?></div>
+        <div class="row g-2">
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="wxPesoKg"><?= __('admin.orders_wp.details.box_weight_kg', 'Peso (kg)') ?></label>
+                <input type="number" class="form-control" id="wxPesoKg" min="0.001" step="0.001" inputmode="decimal">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="wxAlturaCm"><?= __('admin.orders_wp.details.box_height_cm', 'Altura (cm)') ?></label>
+                <input type="number" class="form-control" id="wxAlturaCm" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="wxLarguraCm"><?= __('admin.orders_wp.details.box_width_cm', 'Largura (cm)') ?></label>
+                <input type="number" class="form-control" id="wxLarguraCm" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small mb-1" for="wxComprimentoCm"><?= __('admin.orders_wp.details.box_length_cm', 'Comprimento (cm)') ?></label>
+                <input type="number" class="form-control" id="wxComprimentoCm" min="0.1" step="0.1" inputmode="decimal">
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
     <div class="card-header"><strong><?= __('admin.orders_wp.details.general_items', 'Itens gerais do pedido') ?></strong></div>
     <div class="card-body">
         <div class="row g-3">
@@ -125,12 +150,36 @@ window.ADMIN_ORDERS_WP_DETAILS_LOADING_BTN_TEXT = <?= json_encode(__('admin.orde
 window.ADMIN_ORDERS_WP_DETAILS_RE_DEFAULT_BTN_TEXT = <?= json_encode(__('admin.orders_wp.details.regenerate_label', 'Regerar etiqueta'), JSON_UNESCAPED_UNICODE) ?>;
 window.ADMIN_ORDERS_WP_DETAILS_RE_LOADING_BTN_TEXT = <?= json_encode(__('admin.orders_wp.details.js.regenerating', 'Regerando...'), JSON_UNESCAPED_UNICODE) ?>;
 
+// Peso e medidas reais da caixa (obrigatórios). Nunca gerar etiqueta com valor genérico.
+function wxMedidasCaixa() {
+    var ler = function (id) {
+        var el = document.getElementById(id);
+        var v = el ? parseFloat(String(el.value || '').replace(',', '.')) : NaN;
+        return (isFinite(v) && v > 0) ? v : 0;
+    };
+    var m = {
+        peso_kg: ler('wxPesoKg'),
+        altura_cm: ler('wxAlturaCm'),
+        largura_cm: ler('wxLarguraCm'),
+        comprimento_cm: ler('wxComprimentoCm')
+    };
+    if (!m.peso_kg || !m.altura_cm || !m.largura_cm || !m.comprimento_cm) {
+        alert(<?= json_encode(__('admin.orders_wp.details.js.box_measures_required', 'Informe o peso e as medidas da caixa (altura, largura e comprimento) antes de gerar a etiqueta.'), JSON_UNESCAPED_UNICODE) ?>);
+        var first = document.getElementById('wxPesoKg');
+        if (first) first.focus();
+        return null;
+    }
+    return m;
+}
+
 function gerarEtiquetaWexpressWp(orderId, source) {
     if (!orderId) {
         alert((window.ADMIN_ORDERS_WP_DETAILS_I18N && window.ADMIN_ORDERS_WP_DETAILS_I18N.invalid_order) ? window.ADMIN_ORDERS_WP_DETAILS_I18N.invalid_order : 'Pedido inválido');
         return;
     }
     source = (source || window.ADMIN_ORDERS_WP_DETAILS_SOURCE || 'br').toString().toLowerCase();
+    var medidas = wxMedidasCaixa();
+    if (!medidas) return;
     if (!confirm((window.ADMIN_ORDERS_WP_DETAILS_I18N && window.ADMIN_ORDERS_WP_DETAILS_I18N.confirm_generate_label) ? window.ADMIN_ORDERS_WP_DETAILS_I18N.confirm_generate_label : 'Deseja gerar a etiqueta da W-Express para este pedido?')) return;
 
     var btn = document.getElementById('btnGerarEtiquetaWexpress');
@@ -145,7 +194,7 @@ function gerarEtiquetaWexpressWp(orderId, source) {
         headers: {
             'Content-Type': 'application/json'
         },
-        body: JSON.stringify({})
+        body: JSON.stringify(medidas)
     })
     .then(async (r) => {
         const data = await r.json().catch(() => ({}));
@@ -191,6 +240,8 @@ function regerarEtiquetaWexpressWp(orderId, source) {
         return;
     }
     source = (source || window.ADMIN_ORDERS_WP_DETAILS_SOURCE || 'br').toString().toLowerCase();
+    var medidas = wxMedidasCaixa();
+    if (!medidas) return;
     if (!confirm('<?= htmlspecialchars(__('admin.orders_wp.details.js.confirm_regenerate_label', 'Deseja regerar a etiqueta da W-Express para este pedido? Isso irá substituir a etiqueta atual.'), ENT_QUOTES, 'UTF-8') ?>')) return;
 
     var btn = document.getElementById('btnRegerarEtiquetaWexpress');
@@ -205,7 +256,7 @@ function regerarEtiquetaWexpressWp(orderId, source) {
         headers: {
             'Content-Type': 'application/json'
         },
-        body: JSON.stringify({})
+        body: JSON.stringify(medidas)
     })
     .then(async (r) => {
         const data = await r.json().catch(() => ({}));

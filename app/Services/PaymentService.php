@@ -8436,46 +8436,21 @@ class PaymentService {
                 return;
             }
 
-            try {
-                $colsP = [];
-                try {
-                    $stCols = $db->query('DESCRIBE pedidos');
-                    $colsP = $stCols ? ($stCols->fetchAll(\PDO::FETCH_COLUMN) ?: []) : [];
-                } catch (\Exception $e) {
-                    $colsP = [];
-                }
-                if (is_array($colsP) && !empty($colsP)) {
-                    $set = [];
-                    $p = [':id' => (int) $pedidoId];
-                    if (in_array('tracking_code', $colsP, true)) {
-                        $set[] = 'tracking_code = :t';
-                        $p[':t'] = $tracking;
-                    }
-                    if (in_array('tracking_source', $colsP, true)) {
-                        $set[] = 'tracking_source = :ts';
-                        $p[':ts'] = 'Correios Mundial (PACKET)';
-                    }
-                    if (!empty($set)) {
-                        $sql = 'UPDATE pedidos SET ' . implode(', ', $set) . ' WHERE id = :id';
-                        $stUp = $db->prepare($sql);
-                        $stUp->execute($p);
-                    }
-                }
-            } catch (\Exception $e) {
-            }
+            // O rastreio NÃO é copiado para pedidos.tracking_code: essa coluna aparece direto
+            // para o cliente (Meus Pedidos / Copiloto). O admin já lê o rastreio de
+            // correios_packet_etiquetas, e o cliente só o vê depois que o pacote entra
+            // em um container (ver RastreioContainerService).
 
             try {
                 $this->pedidoModel->atualizarStatus((int) $pedidoId, 'etiqueta_gerada', 'Etiqueta PACKET gerada - Rastreio: ' . $tracking, null);
             } catch (\Exception $e) {
             }
 
+            // O cliente NÃO é notificado agora: o rastreio fica retido até o pacote entrar
+            // em um container (ver RastreioContainerService).
             try {
-                $notif = new \App\Services\NotificationService();
-                $notif->notificarEventoPedido('correios_packet_label_created', (int) $pedidoId, [
-                    'tracking_number' => $tracking,
-                    'customer_control_code' => $customerControlCode,
-                ]);
-            } catch (\Exception $e) {
+                (new \App\Services\RastreioContainerService($db))->marcarAguardandoContainer((int) $pedidoId);
+            } catch (\Throwable $e) {
             }
         } catch (\Exception $e) {
             try {

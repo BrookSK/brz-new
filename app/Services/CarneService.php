@@ -555,6 +555,28 @@ class CarneService {
             }
         }
 
+        // 4b. Carnês marcados como atrasados que já não têm nenhuma parcela vencida/em atraso
+        // (cliente pagou depois do vencimento) voltam para 'em_andamento'.
+        $resultados['regularizados'] = 0;
+        try {
+            $in = implode(',', array_map([$this->db, 'quote'], \App\Models\Carne::STATUS_ATRASO_REVERSIVEIS));
+            $stmt = $this->db->query("
+                SELECT c.id FROM carnes c
+                WHERE c.status IN ({$in})
+                AND NOT EXISTS (
+                    SELECT 1 FROM carne_parcelas cp
+                    WHERE cp.carne_id = c.id AND cp.status IN ('vencida','em_atraso')
+                )
+            ");
+            foreach (($stmt ? $stmt->fetchAll(\PDO::FETCH_COLUMN) : []) as $cid) {
+                if ($this->carneModel->regularizarStatusSemAtraso((int) $cid)) {
+                    $resultados['regularizados']++;
+                }
+            }
+        } catch (\Exception $e) {
+            error_log('[CARNE CRON] Erro ao regularizar carnês sem atraso: ' . $e->getMessage());
+        }
+
         // 5. Verificar carnês quitados
         $stmt = $this->db->query("
             SELECT c.id FROM carnes c

@@ -1977,6 +1977,21 @@ class AdminRedirecionamentoController extends Controller {
         $this->json($result);
     }
 
+    /**
+     * Peso e medidas da caixa devem estar CADASTRADOS no envio. Nunca usar valor
+     * genérico/padrão na etiqueta. Retorna a mensagem de erro, ou null se estiver tudo ok.
+     */
+    private function erroMedidasEnvio(array $envio): ?string {
+        $peso = (float) ($envio['peso_kg'] ?? 0);
+        $altura = (float) ($envio['altura_cm'] ?? 0);
+        $largura = (float) ($envio['largura_cm'] ?? 0);
+        $comprimento = (float) ($envio['comprimento_cm'] ?? 0);
+        if ($peso <= 0 || $altura <= 0 || $largura <= 0 || $comprimento <= 0) {
+            return __('admin.redirect.measures_required', 'Cadastre o peso e as medidas da caixa (altura, largura e comprimento) antes de gerar a etiqueta.');
+        }
+        return null;
+    }
+
     private function gerarEtiquetaWExpress(\PDO $db, array $envio, array $produtos, int $envioId): array {
         $svc = new \App\Services\WExpressService();
         $sender = $svc->getSender();
@@ -2022,14 +2037,17 @@ class AdminRedirecionamentoController extends Controller {
             return ['ok' => false, 'msg' => __('admin.redirect.no_products_in_shipment', 'Nenhum produto no envio. Adicione produtos antes de gerar a etiqueta.')];
         }
 
-        $pesoKg = (float) ($envio['peso_kg'] ?? 0);
-        if ($pesoKg <= 0) $pesoKg = 1.0;
+        $erroMedidas = $this->erroMedidasEnvio($envio);
+        if ($erroMedidas !== null) {
+            return ['ok' => false, 'msg' => $erroMedidas];
+        }
+        $pesoKg = (float) $envio['peso_kg'];
 
         $packages = [[
             'weight' => round($pesoKg * 1000, 2), // gramas
-            'width'  => (float) ($envio['largura_cm'] ?? 10),
-            'length' => (float) ($envio['comprimento_cm'] ?? 15),
-            'height' => (float) ($envio['altura_cm'] ?? 10),
+            'width'  => (float) $envio['largura_cm'],
+            'length' => (float) $envio['comprimento_cm'],
+            'height' => (float) $envio['altura_cm'],
         ]];
 
         $cep = preg_replace('/\D+/', '', (string) ($envio['dest_cep'] ?? ''));
@@ -2260,15 +2278,17 @@ class AdminRedirecionamentoController extends Controller {
             ],
         ];
 
-        $pesoGramas = (int) (((float) ($envio['peso_kg'] ?? 1)) * 1000);
-        if ($pesoGramas <= 0) $pesoGramas = 1000;
-
-        $altura = (int) round((float) ($envio['altura_cm'] ?? 10));
-        $largura = (int) round((float) ($envio['largura_cm'] ?? 10));
-        $comprimento = (int) round((float) ($envio['comprimento_cm'] ?? 15));
-        if ($altura <= 0) $altura = 10;
-        if ($largura <= 0) $largura = 10;
-        if ($comprimento <= 0) $comprimento = 15;
+        $erroMedidas = $this->erroMedidasEnvio($envio);
+        if ($erroMedidas !== null) {
+            return ['ok' => false, 'msg' => $erroMedidas];
+        }
+        $pesoGramas = (int) round(((float) $envio['peso_kg']) * 1000);
+        $altura = (int) round((float) $envio['altura_cm']);
+        $largura = (int) round((float) $envio['largura_cm']);
+        $comprimento = (int) round((float) $envio['comprimento_cm']);
+        if ($pesoGramas <= 0 || $altura <= 0 || $largura <= 0 || $comprimento <= 0) {
+            return ['ok' => false, 'msg' => __('admin.redirect.measures_required', 'Cadastre o peso e as medidas da caixa (altura, largura e comprimento) antes de gerar a etiqueta.')];
+        }
 
         // Itens para declaração de conteúdo
         $itensDeclaracao = [];
@@ -2418,18 +2438,31 @@ class AdminRedirecionamentoController extends Controller {
             $telefone = substr($telefone, 2);
         }
 
-        // Peso em gramas
-        $pesoKg = (float) ($envio['peso_kg'] ?? 0);
-        if ($pesoKg <= 0) $pesoKg = 1.0;
+        // Peso e medidas: SEMPRE os cadastrados no envio. Nunca usar valor genérico/padrão.
+        $erroMedidas = $this->erroMedidasEnvio($envio);
+        if ($erroMedidas !== null) {
+            return ['ok' => false, 'msg' => $erroMedidas];
+        }
+        $pesoKg = (float) $envio['peso_kg'];
+        $comprimento = (float) $envio['comprimento_cm'];
+        $largura = (float) $envio['largura_cm'];
+        $altura = (float) $envio['altura_cm'];
         $totalWeight = (int) round($pesoKg * 1000);
-
-        // Dimensões em cm
-        $comprimento = (float) ($envio['comprimento_cm'] ?? 16);
-        $largura = (float) ($envio['largura_cm'] ?? 11);
-        $altura = (float) ($envio['altura_cm'] ?? 2);
-        if ($comprimento < 16) $comprimento = 16;
-        if ($largura < 11) $largura = 11;
-        if ($altura < 2) $altura = 2;
+        if ($totalWeight > 30000) {
+            return ['ok' => false, 'msg' => __('admin.redirect.weight_exceeds', 'Peso excede 30kg.')];
+        }
+        if ($comprimento < 16 || $comprimento > 100) {
+            return ['ok' => false, 'msg' => __('admin.redirect.invalid_length', 'Comprimento inválido (16-100cm).')];
+        }
+        if ($largura < 11 || $largura > 100) {
+            return ['ok' => false, 'msg' => __('admin.redirect.invalid_width', 'Largura inválida (11-100cm).')];
+        }
+        if ($altura < 2 || $altura > 100) {
+            return ['ok' => false, 'msg' => __('admin.redirect.invalid_height', 'Altura inválida (2-100cm).')];
+        }
+        if (($comprimento + $largura + $altura) > 200) {
+            return ['ok' => false, 'msg' => __('admin.redirect.dimensions_sum_exceeds', 'Soma das dimensões maior que 200cm.')];
+        }
 
         // Montar itens
         $items = [];

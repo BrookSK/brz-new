@@ -749,19 +749,20 @@ class AdminCorreiosMundialController extends Controller {
         }
         $pesoGramas = (int) max(1, round($pesoKg * 1000));
 
-        // Usar valores salvos no pedido se disponíveis, senão calcular dos itens
+        // Pré-preencher SOMENTE com o que está cadastrado no pedido. Nunca sugerir peso
+        // estimado pelos itens nem medida genérica: campo vazio obriga o operador a informar.
         $pesoSalvo = isset($pedido['peso_total']) && is_numeric($pedido['peso_total']) && (float) $pedido['peso_total'] > 0
             ? (int) round((float) $pedido['peso_total'] * 1000)
-            : $pesoGramas;
+            : '';
         $comprimentoSalvo = isset($pedido['comprimento']) && is_numeric($pedido['comprimento']) && (float) $pedido['comprimento'] > 0
             ? (float) $pedido['comprimento']
-            : 16;
+            : '';
         $larguraSalva = isset($pedido['largura']) && is_numeric($pedido['largura']) && (float) $pedido['largura'] > 0
             ? (float) $pedido['largura']
-            : 11;
+            : '';
         $alturaSalva = isset($pedido['altura']) && is_numeric($pedido['altura']) && (float) $pedido['altura'] > 0
             ? (float) $pedido['altura']
-            : 2;
+            : '';
 
         $defaults = [
             'totalWeight' => $pesoSalvo,
@@ -1090,14 +1091,9 @@ class AdminCorreiosMundialController extends Controller {
         } catch (\Exception $e) {
         }
 
-        try {
-            $notif = new \App\Services\NotificationService();
-            $notif->notificarEventoPedido('correios_packet_label_created', (int) $id, [
-                'tracking_number' => $tracking,
-                'customer_control_code' => $customerControlCode,
-            ]);
-        } catch (\Exception $e) {
-        }
+        // O cliente NÃO é notificado agora: o rastreio fica retido até o pacote entrar
+        // em um container (ver RastreioContainerService).
+        (new \App\Services\RastreioContainerService($this->connection))->marcarAguardandoContainer((int) $id);
 
         $this->json([
             'success' => true,
@@ -1166,13 +1162,19 @@ class AdminCorreiosMundialController extends Controller {
                 $larguraCm = isset($pedido['largura']) ? (float) $pedido['largura'] : 0.0;
                 $comprimentoCm = isset($pedido['comprimento']) ? (float) $pedido['comprimento'] : 0.0;
 
+                // Somente peso e medidas cadastrados no pedido. Nunca medida genérica.
                 $totalWeight = (int) max(0, round($pesoKg * 1000));
-                $packagingLength = $comprimentoCm > 0 ? $comprimentoCm : 16;
-                $packagingWidth = $larguraCm > 0 ? $larguraCm : 11;
-                $packagingHeight = $alturaCm > 0 ? $alturaCm : 2;
+                $packagingLength = $comprimentoCm;
+                $packagingWidth = $larguraCm;
+                $packagingHeight = $alturaCm;
 
                 if ($totalWeight <= 0) {
                     $result['error'] = __('admin.correios_mundial.batch_weight_missing', 'Peso não informado');
+                    $results[] = $result;
+                    continue;
+                }
+                if ($packagingLength <= 0 || $packagingWidth <= 0 || $packagingHeight <= 0) {
+                    $result['error'] = __('admin.correios_mundial.batch_measures_missing', 'Medidas da caixa não cadastradas no pedido (altura, largura e comprimento)');
                     $results[] = $result;
                     continue;
                 }
@@ -1336,7 +1338,8 @@ class AdminCorreiosMundialController extends Controller {
                 $stIns->execute([$pid, $customerControlCode, $tracking, 'gerada', json_encode(['packageList' => [$package]]), json_encode($rawResp), (int) ($resp['http_code'] ?? 200)]);
 
                 try { $pedidoModel->atualizarStatus($pid, 'etiqueta_gerada', 'Etiqueta PACKET gerada em massa - Rastreio: ' . $tracking, $_SESSION['usuario_id'] ?? null); } catch (\Exception $e) {}
-                try { $notif = new \App\Services\NotificationService(); $notif->notificarEventoPedido('correios_packet_label_created', $pid, ['tracking_number' => $tracking, 'customer_control_code' => $customerControlCode]); } catch (\Exception $e) {}
+                // Rastreio retido até o pacote entrar em um container (sem notificar o cliente agora).
+                (new \App\Services\RastreioContainerService($this->connection))->marcarAguardandoContainer((int) $pid);
 
                 $result['success'] = true;
                 $result['tracking_number'] = $tracking;
@@ -2635,6 +2638,13 @@ class AdminCorreiosMundialController extends Controller {
                 $stUp = $this->connection->prepare($sql);
                 $stUp->execute($params);
             } catch (\Exception $e) {
+            }
+
+            // Pacotes entraram no container: liberar rastreio ao cliente e notificar.
+            try {
+                (new \App\Services\RastreioContainerService($this->connection))->liberarENotificar(array_values($trackingNumbers));
+            } catch (\Throwable $e) {
+                error_log('[CORREIOS_MUNDIAL][CONTAINER] Falha ao liberar/notificar rastreios: ' . $e->getMessage());
             }
         }
 

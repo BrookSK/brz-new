@@ -300,6 +300,43 @@ class Carne extends Model {
             $this->registrarHistorico($carneId, null, 'carne_quitado', 'Todas as parcelas pagas. Envio liberado.');
         } elseif ($tem_atraso) {
             $this->update($carneId, ['status' => 'com_atraso']);
+        } else {
+            // Sem parcela vencida/em atraso: se o carnê estava marcado como atrasado
+            // (ex.: cliente pagou a parcela com alguns dias de atraso), volta ao normal.
+            $this->regularizarStatusSemAtraso((int) $carneId);
+        }
+    }
+
+    /**
+     * Status do carnê que indicam atraso e devem voltar a 'em_andamento'
+     * quando não houver mais nenhuma parcela vencida/em atraso.
+     */
+    public const STATUS_ATRASO_REVERSIVEIS = ['com_atraso', 'inadimplente', 'aviso_cancelamento'];
+
+    /**
+     * Volta o carnê para 'em_andamento' se ele estiver marcado como atrasado,
+     * limpando o aviso de cancelamento (o cliente regularizou).
+     */
+    public function regularizarStatusSemAtraso(int $carneId): bool {
+        if ($carneId <= 0) return false;
+        try {
+            $st = $this->connection->prepare("SELECT status FROM carnes WHERE id = ? LIMIT 1");
+            $st->execute([$carneId]);
+            $statusAtual = (string) ($st->fetchColumn() ?: '');
+            if (!in_array($statusAtual, self::STATUS_ATRASO_REVERSIVEIS, true)) {
+                return false;
+            }
+
+            $dados = ['status' => 'em_andamento'];
+            if ($statusAtual === 'aviso_cancelamento') {
+                $dados['aviso_cancelamento_em'] = null;
+            }
+            $this->update($carneId, $dados);
+            $this->registrarHistorico($carneId, null, 'carne_regularizado', 'Nenhuma parcela em atraso. Carnê voltou para Em Andamento.');
+            return true;
+        } catch (\Exception $e) {
+            error_log('[CARNE] Erro ao regularizar status do carnê #' . $carneId . ': ' . $e->getMessage());
+            return false;
         }
     }
 

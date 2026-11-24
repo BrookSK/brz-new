@@ -969,12 +969,16 @@ class PedidoEcommerce {
                 if ($trk === '') {
                     if ($this->tableExists('correios_packet_etiquetas')) {
                         try {
-                            $st = $this->connection->prepare('SELECT tracking_number FROM correios_packet_etiquetas WHERE pedido_id = ? ORDER BY id DESC LIMIT 1');
+                            $st = $this->connection->prepare('SELECT * FROM correios_packet_etiquetas WHERE pedido_id = ? ORDER BY id DESC LIMIT 1');
                             $st->execute([$pedidoId]);
-                            $t = trim((string) ($st->fetchColumn() ?: ''));
+                            $rowPkt = $st->fetch(\PDO::FETCH_ASSOC) ?: [];
+                            $t = trim((string) ($rowPkt['tracking_number'] ?? ''));
                             if ($t !== '') {
                                 $trk = $t;
                                 $trkFonte = 'Correios Mundial (PACKET)';
+                                // Rastreio retido até o pacote entrar em um container: o painel do
+                                // cliente não deve exibi-lo (o admin continua vendo normalmente).
+                                $pedido['tracking_aguardando_container'] = !empty($rowPkt['aguardando_container']);
                             }
                         } catch (\Exception $e) {
                         }

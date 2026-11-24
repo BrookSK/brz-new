@@ -1966,6 +1966,14 @@ function regerarEtiqueta() {
                 exit;
             }
 
+            // Peso e medidas da caixa precisam estar cadastrados no pedido. Nunca gerar
+            // etiqueta com peso estimado ou medida genérica.
+            if ((float) ($pedido['peso_total'] ?? 0) <= 0 || (float) ($pedido['altura'] ?? 0) <= 0
+                || (float) ($pedido['largura'] ?? 0) <= 0 || (float) ($pedido['comprimento'] ?? 0) <= 0) {
+                echo json_encode(['success' => false, 'error' => 'Cadastre o peso e as medidas da caixa (altura, largura e comprimento) no pedido antes de gerar a etiqueta.']);
+                exit;
+            }
+
             $svc = new WExpressService();
 
             $payload = $this->buildWExpressShippingPayload($svc, $pedido, $jid, '', '');
@@ -2268,9 +2276,10 @@ function regerarEtiqueta() {
 
         $packages = [[
             'weight' => round($pesoTotal * 1000, 2),
-            'width'  => (float) ($pedido['largura'] ?? 0) > 0 ? (float) $pedido['largura'] : 10,
-            'length' => (float) ($pedido['comprimento'] ?? 0) > 0 ? (float) $pedido['comprimento'] : 15,
-            'height' => (float) ($pedido['altura'] ?? 0) > 0 ? (float) $pedido['altura'] : 10,
+            // Medidas sempre as cadastradas no pedido (validadas antes de chamar este método).
+            'width'  => (float) ($pedido['largura'] ?? 0),
+            'length' => (float) ($pedido['comprimento'] ?? 0),
+            'height' => (float) ($pedido['altura'] ?? 0),
         ]];
 
         // declared_value = subtotal dos produtos em USD (soma de unit_value * quantity dos itens)

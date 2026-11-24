@@ -2041,6 +2041,23 @@ class AdminPedidosWpController extends Controller {
         $sourceParam = strtolower(trim((string) ($request->getParam('source') ?? 'br')));
         $source = in_array($sourceParam, self::SOURCES, true) ? $sourceParam : 'br';
 
+        // Peso e medidas reais da caixa, informados pelo operador. Obrigatórios: a
+        // etiqueta nunca é gerada com peso estimado ou medida genérica.
+        $bodyMedidas = json_decode((string) file_get_contents('php://input'), true);
+        if (!is_array($bodyMedidas)) $bodyMedidas = [];
+        $numMedida = static function ($v): float {
+            $f = (float) str_replace(',', '.', trim((string) $v));
+            return is_finite($f) && $f > 0 ? $f : 0.0;
+        };
+        $caixaPesoKg = $numMedida($bodyMedidas['peso_kg'] ?? 0);
+        $caixaAlturaCm = $numMedida($bodyMedidas['altura_cm'] ?? 0);
+        $caixaLarguraCm = $numMedida($bodyMedidas['largura_cm'] ?? 0);
+        $caixaComprimentoCm = $numMedida($bodyMedidas['comprimento_cm'] ?? 0);
+        if ($caixaPesoKg <= 0 || $caixaAlturaCm <= 0 || $caixaLarguraCm <= 0 || $caixaComprimentoCm <= 0) {
+            $this->json(['success' => false, 'error' => __('admin.orders_wp.box_measures_required', 'Informe o peso e as medidas da caixa (altura, largura e comprimento) antes de gerar a etiqueta.')], 400);
+            return;
+        }
+
         try {
             $localPdo = Database::getConnection();
             $wp = $this->getWpPdo($localPdo, $source);
@@ -2253,9 +2270,8 @@ class AdminPedidosWpController extends Controller {
                 return;
             }
 
-            if ($pesoTotalKg <= 0) {
-                $pesoTotalKg = 1.0;
-            }
+            // Peso da etiqueta = peso real da caixa informado (não a soma estimada dos itens).
+            $pesoTotalKg = $caixaPesoKg;
 
             $svcWx = new WExpressService();
             $sender = $svcWx->getSender();
@@ -2297,9 +2313,9 @@ class AdminPedidosWpController extends Controller {
                 'invoice_number' => (string) $orderId,
                 'packages' => [[
                     'weight' => round($pesoTotalKg * 1000, 2),
-                    'width' => 10,
-                    'length' => 15,
-                    'height' => 10,
+                    'width' => $caixaLarguraCm,
+                    'length' => $caixaComprimentoCm,
+                    'height' => $caixaAlturaCm,
                 ]],
                 'sender' => $sender,
                 'recipient' => [

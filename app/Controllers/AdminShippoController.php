@@ -511,6 +511,22 @@ class AdminShippoController extends Controller {
     /**
      * Busca dados completos de um pedido por ID.
      */
+    /**
+     * Peso (kg) e medidas (cm) CADASTRADOS no pedido. Nunca usa valor genérico/padrão:
+     * se faltar qualquer um, devolve ['_error' => ...] para o operador cadastrar.
+     * Retorno OK: [peso, altura, largura, comprimento].
+     */
+    private function medidasCadastradasPedido(array $pedido): array {
+        $peso = (float) ($pedido['peso_total'] ?? 0);
+        $altura = (float) ($pedido['altura'] ?? 0);
+        $largura = (float) ($pedido['largura'] ?? 0);
+        $comprimento = (float) ($pedido['comprimento'] ?? 0);
+        if ($peso <= 0 || $altura <= 0 || $largura <= 0 || $comprimento <= 0) {
+            return ['_error' => __('admin.shippo.measures_required', 'Cadastre o peso e as medidas da caixa (altura, largura e comprimento) no pedido antes de gerar a etiqueta.')];
+        }
+        return [$peso, $altura, $largura, $comprimento];
+    }
+
     private function getPedidoCompleto(int $pedidoId): ?array {
         if (!$this->tableExists('pedidos')) {
             return null;
@@ -908,10 +924,12 @@ class AdminShippoController extends Controller {
             'email' => (string) ($pedido['cliente_email'] ?? ''),
         ];
 
-        $peso = max(0.5, (float) ($pedido['peso_total'] ?? 0));
-        $altura = max(10, (float) ($pedido['altura'] ?? 0));
-        $largura = max(10, (float) ($pedido['largura'] ?? 0));
-        $comprimento = max(10, (float) ($pedido['comprimento'] ?? 0));
+        $medidas = $this->medidasCadastradasPedido($pedido);
+        if (isset($medidas['_error'])) {
+            $this->json(['success' => false, 'error' => $medidas['_error']], 400);
+            return;
+        }
+        [$peso, $altura, $largura, $comprimento] = $medidas;
         $parcel = [
             'length' => (string) $comprimento,
             'width' => (string) $largura,
@@ -1146,14 +1164,12 @@ class AdminShippoController extends Controller {
                 'email' => (string) ($pedido['cliente_email'] ?? ''),
             ];
 
-            $peso = (float) ($pedido['peso_total'] ?? 0.5);
-            $altura = (float) ($pedido['altura'] ?? 10);
-            $largura = (float) ($pedido['largura'] ?? 10);
-            $comprimento = (float) ($pedido['comprimento'] ?? 10);
-            if ($peso <= 0) $peso = 0.5;
-            if ($altura <= 0) $altura = 10;
-            if ($largura <= 0) $largura = 10;
-            if ($comprimento <= 0) $comprimento = 10;
+            $medidas = $this->medidasCadastradasPedido($pedido);
+            if (isset($medidas['_error'])) {
+                $results[] = ['pedido_id' => $pid, 'success' => false, 'error' => $medidas['_error']];
+                continue;
+            }
+            [$peso, $altura, $largura, $comprimento] = $medidas;
 
             $parcel = [
                 'length' => (string) $comprimento,
@@ -1415,14 +1431,12 @@ class AdminShippoController extends Controller {
             'email' => (string) ($pedido['cliente_email'] ?? ''),
         ];
 
-        $peso = (float) ($pedido['peso_total'] ?? 0.5);
-        $altura = (float) ($pedido['altura'] ?? 10);
-        $largura = (float) ($pedido['largura'] ?? 10);
-        $comprimento = (float) ($pedido['comprimento'] ?? 10);
-        if ($peso <= 0) $peso = 0.5;
-        if ($altura <= 0) $altura = 10;
-        if ($largura <= 0) $largura = 10;
-        if ($comprimento <= 0) $comprimento = 10;
+        $medidas = $this->medidasCadastradasPedido($pedido);
+        if (isset($medidas['_error'])) {
+            $this->json(['success' => false, 'error' => $medidas['_error']], 400);
+            return;
+        }
+        [$peso, $altura, $largura, $comprimento] = $medidas;
 
         $parcel = [
             'length' => (string) $comprimento,

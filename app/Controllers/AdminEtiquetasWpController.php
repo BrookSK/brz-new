@@ -873,19 +873,14 @@ class AdminEtiquetasWpController extends Controller
             }
 
             // Atualizar status do pedido
+            $statusOk = false;
             try {
-                $pedidoModel->atualizarStatus($pedidoId, 'etiqueta_gerada', __('admin.labels_wp.status_label_via_wp', 'Etiqueta via WordPress - Rastreio: ') . $tracking, $_SESSION['usuario_id'] ?? null);
+                $statusOk = (bool) $pedidoModel->atualizarStatus($pedidoId, 'etiqueta_gerada', __('admin.labels_wp.status_label_via_wp', 'Etiqueta via WordPress - Rastreio: ') . $tracking, $_SESSION['usuario_id'] ?? null);
             } catch (\Exception $e) {}
 
-            // Notificar o cliente automaticamente (e-mail + WhatsApp) com o rastreio. Best-effort.
-            $notif = ['email_enviado' => false, 'whatsapp_enviado' => false];
-            try {
-                $notif = (new \App\Services\NotificationService())->notificarEventoPedido('correios_packet_label_created', $pedidoId, [
-                    'tracking_number' => $tracking,
-                ]);
-            } catch (\Throwable $e) {
-                error_log('[ETIQUETAS_WP][NOTIF] Falha ao notificar pedido #' . $pedidoId . ': ' . $e->getMessage());
-            }
+            // O cliente NÃO é notificado agora: o rastreio fica retido até o pacote entrar
+            // em um container (ver criarContainer / RastreioContainerService).
+            (new \App\Services\RastreioContainerService($this->connection))->marcarAguardandoContainer($pedidoId);
 
             $this->json([
                 'success' => true,
@@ -893,8 +888,8 @@ class AdminEtiquetasWpController extends Controller
                 'tracking_number' => $tracking,
                 'wp_post_id' => $resp['wp_post_id'] ?? null,
                 'salvo_local' => $salvouLocal,
-                'notificado_email' => !empty($notif['email_enviado']),
-                'notificado_whatsapp' => !empty($notif['whatsapp_enviado']),
+                'status_atualizado' => $statusOk,
+                'aviso_status' => $statusOk ? null : __('admin.labels_wp.label_status_not_updated', 'Atenção: etiqueta gerada, mas o status do pedido não mudou para Etiqueta Gerada. Confira peso e medidas do pedido.'),
                 'aviso_local' => $salvouLocal ? null : __('admin.labels_wp.label_not_saved_local', 'Atenção: etiqueta gerada no Correios, mas não foi possível salvar o rastreio no banco local. Verifique a tabela correios_packet_etiquetas.'),
             ]);
         } else {
@@ -986,17 +981,18 @@ class AdminEtiquetasWpController extends Controller
                         }
                     }
 
-                    try { $pedidoModel->atualizarStatus($pid, 'etiqueta_gerada', __('admin.labels_wp.status_label_via_wp_bulk', 'Etiqueta via WP em massa - Rastreio: ') . $tracking, $_SESSION['usuario_id'] ?? null); } catch (\Exception $e) {}
+                    $statusOk = false;
+                    try { $statusOk = (bool) $pedidoModel->atualizarStatus($pid, 'etiqueta_gerada', __('admin.labels_wp.status_label_via_wp_bulk', 'Etiqueta via WP em massa - Rastreio: ') . $tracking, $_SESSION['usuario_id'] ?? null); } catch (\Exception $e) {}
 
-                    // Notificar o cliente automaticamente (e-mail + WhatsApp). Best-effort.
-                    try {
-                        (new \App\Services\NotificationService())->notificarEventoPedido('correios_packet_label_created', $pid, ['tracking_number' => $tracking]);
-                    } catch (\Throwable $e) {
-                        error_log('[ETIQUETAS_WP][NOTIF] Falha ao notificar pedido #' . $pid . ': ' . $e->getMessage());
-                    }
+                    // O cliente NÃO é notificado agora: o rastreio fica retido até o pacote
+                    // entrar em um container (ver criarContainer / RastreioContainerService).
+                    (new \App\Services\RastreioContainerService($this->connection))->marcarAguardandoContainer($pid);
 
                     $result['success'] = true;
                     $result['tracking_number'] = $tracking;
+                    if (!$statusOk) {
+                        $result['aviso'] = __('admin.labels_wp.label_status_not_updated', 'Atenção: etiqueta gerada, mas o status do pedido não mudou para Etiqueta Gerada. Confira peso e medidas do pedido.');
+                    }
                 } else {
                     $result['error'] = $resp['error'] ?? __('admin.labels_wp.wp_error', 'Erro WordPress');
                 }
@@ -1052,6 +1048,18 @@ class AdminEtiquetasWpController extends Controller
         }
 
         $resp = $this->wp->createContainer($data);
+
+        // Regra: o rastreio só é liberado ao cliente (painel + e-mail/WhatsApp) quando o
+        // pacote entra em um container. Best-effort: não derruba a resposta do container.
+        if (!empty($resp['success'])) {
+            try {
+                $resp['notificacoes'] = (new \App\Services\RastreioContainerService($this->connection))
+                    ->liberarENotificar((array) $data['trackingCodes']);
+            } catch (\Throwable $e) {
+                error_log('[ETIQUETAS_WP][CONTAINER] Falha ao liberar/notificar rastreios: ' . $e->getMessage());
+            }
+        }
+
         $this->json($resp, !empty($resp['success']) ? 200 : 400);
     }
 
@@ -2590,10 +2598,11 @@ class AdminEtiquetasWpController extends Controller
         $larguraCm = isset($pedido['largura']) ? (float) $pedido['largura'] : 0.0;
         $comprimentoCm = isset($pedido['comprimento']) ? (float) $pedido['comprimento'] : 0.0;
 
+        // Somente peso e medidas cadastrados no pedido. Nunca medida genérica.
         $totalWeight = (int) max(0, round($pesoKg * 1000));
-        $packagingLength = $comprimentoCm > 0 ? $comprimentoCm : 16;
-        $packagingWidth = $larguraCm > 0 ? $larguraCm : 11;
-        $packagingHeight = $alturaCm > 0 ? $alturaCm : 2;
+        $packagingLength = $comprimentoCm;
+        $packagingWidth = $larguraCm;
+        $packagingHeight = $alturaCm;
 
         // Override por formulário (se veio do body)
         if (!empty($overrides['totalWeight'])) $totalWeight = (int) $overrides['totalWeight'];
@@ -2602,6 +2611,14 @@ class AdminEtiquetasWpController extends Controller
         if (!empty($overrides['packagingHeight'])) $packagingHeight = (float) $overrides['packagingHeight'];
 
         if ($totalWeight <= 0) return ['_error' => __('admin.labels_wp.weight_missing', 'Peso não informado')];
+
+        // Medidas da caixa são obrigatórias. Sem elas o status "Etiqueta Gerada" é recusado
+        // (PedidoEcommerce::atualizarStatus exige peso e medidas) e o pedido ficava com
+        // rastreio mas parado em Caixa Fechada.
+        $semMedidas = $packagingLength <= 0 || $packagingWidth <= 0 || $packagingHeight <= 0;
+        if ($semMedidas) {
+            return ['_error' => __('admin.labels_wp.dimensions_missing', 'Medidas da caixa não preenchidas no pedido (altura, largura e comprimento). Preencha em Caixa Fechada e tente de novo.')];
+        }
         if ($totalWeight > 30000) return ['_error' => __('admin.labels_wp.weight_exceeds', 'Peso excede 30kg')];
         if ($packagingLength < 16 || $packagingLength > 100) return ['_error' => __('admin.labels_wp.invalid_length', 'Comprimento inválido (16-100cm)')];
         if ($packagingWidth < 11 || $packagingWidth > 100) return ['_error' => __('admin.labels_wp.invalid_width', 'Largura inválida (11-100cm)')];

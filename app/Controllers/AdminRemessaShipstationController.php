@@ -414,30 +414,11 @@ function gerarEtiqueta(pedidoId) {
             $to['postal_code'] = '00000';
         }
 
-        $pesoKg = 0.0;
-        $itens = $pedido['itens'] ?? ($pedido['items'] ?? []);
-        if (is_array($itens)) {
-            foreach ($itens as $it) {
-                if (!is_array($it)) continue;
-                $qtd = (int) ($it['quantidade'] ?? ($it['qty'] ?? 1));
-                if ($qtd <= 0) $qtd = 1;
-                $peso = null;
-                foreach (['peso', 'weight', 'peso_kg'] as $c) {
-                    if (isset($it[$c]) && is_numeric($it[$c])) {
-                        $peso = (float) $it[$c];
-                        break;
-                    }
-                }
-                if ($peso !== null && $peso > 0) {
-                    $pesoKg += ($peso * $qtd);
-                }
-            }
-        }
-        if ($pesoKg <= 0 && is_numeric($pedido['peso_total'] ?? null)) {
-            $pesoKg = (float) $pedido['peso_total'];
-        }
-        if ($pesoKg <= 0) {
-            $pesoKg = 0.2;
+        // Peso e medidas da caixa: SEMPRE os cadastrados no pedido. Nunca usar peso
+        // estimado pelos itens nem valor genérico.
+        $pesoKg = (float) ($pedido['peso_total'] ?? 0);
+        if ($pesoKg <= 0 || (float) ($pedido['altura'] ?? 0) <= 0 || (float) ($pedido['largura'] ?? 0) <= 0 || (float) ($pedido['comprimento'] ?? 0) <= 0) {
+            throw new \Exception(__('admin.shipstation.err_measures_required', 'Cadastre o peso e as medidas da caixa (altura, largura e comprimento) no pedido antes de gerar a etiqueta.'));
         }
 
         $weightLb = max(0.1, $pesoKg * 2.2046226218);
