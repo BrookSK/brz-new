@@ -3586,13 +3586,23 @@ HTML;
                 bulkApplyBtn.disabled = true;
                 bulkApplyBtn.innerHTML = \'<span class="spinner-border spinner-border-sm me-1"></span>\' + bulkI18n.applying;
 
+                var enviarStatusMassa = function(confirmarRegressao){
                 fetch("/admin/pedidos/atualizar-status-massa", {
                     method: "POST",
                     headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({ids: ids, status: status})
+                    body: JSON.stringify({ids: ids, status: status, confirmar_regressao: confirmarRegressao ? 1 : 0})
                 })
                 .then(function(r){ return r.json(); })
                 .then(function(data){
+                    if (!data.success && data.precisa_confirmar_regressao && !confirmarRegressao) {
+                        if (confirm(data.error)) {
+                            enviarStatusMassa(true);
+                        } else {
+                            bulkApplyBtn.disabled = false;
+                            bulkApplyBtn.innerHTML = \'<i class="fas fa-check-double me-1"></i>\' + bulkI18n.apply;
+                        }
+                        return;
+                    }
                     if (data.success) {
                         setSelecao({});
                         sessionStorage.setItem("brz_pedidos_flash", bulkI18n.statusUpdated.replace("{count}", data.affected));
@@ -3608,6 +3618,8 @@ HTML;
                     bulkApplyBtn.disabled = false;
                     bulkApplyBtn.innerHTML = \'<i class="fas fa-check-double me-1"></i>\' + bulkI18n.apply;
                 });
+                };
+                enviarStatusMassa(false);
             });
 
             updateBar();
@@ -6763,6 +6775,27 @@ LINKSCRIPT;
      * 
      * Nota: 'cancelado' não faz parte da progressão linear pois é um estado terminal.
      */
+    /**
+     * Normaliza um status para comparar na progressão (minúsculo, alias legado 'enviado').
+     */
+    public static function normalizarStatusProgressao(string $status): string {
+        $s = strtolower(trim($status));
+        return $s === 'enviado' ? 'etiqueta_gerada' : $s;
+    }
+
+    /**
+     * True quando o pedido já está em Etiqueta Gerada (ou depois) e o novo status é uma
+     * etapa anterior da progressão. Essa troca exige confirmação explícita no admin.
+     */
+    public static function ehRegressaoPosEtiqueta(string $statusAtual, string $novoStatus): bool {
+        $progressao = self::getStatusProgressao();
+        $idxEtiqueta = array_search('etiqueta_gerada', $progressao, true);
+        $idxAtual = array_search(self::normalizarStatusProgressao($statusAtual), $progressao, true);
+        $idxNovo = array_search(self::normalizarStatusProgressao($novoStatus), $progressao, true);
+        return $idxEtiqueta !== false && $idxAtual !== false && $idxNovo !== false
+            && $idxAtual >= $idxEtiqueta && $idxNovo < $idxAtual;
+    }
+
     public static function getStatusProgressao(): array {
         return [
             'pendente',
@@ -7491,6 +7524,33 @@ HTML;
             }
 
             $novoStatusKey = strtolower(trim((string) $novoStatus));
+            // Observação vazia: o histórico aparece também para o cliente. Quem mudou e de/para
+            // qual status já ficam em alterado_por / status_anterior / novo_status.
+            $observacaoHistorico = '';
+
+            // Proteção: voltar um pedido que já tem etiqueta (Etiqueta Gerada ou depois) para
+            // uma etapa anterior exige confirmação explícita. Evita troca acidental pelo
+            // seletor de status (caso do pedido 1731, que saiu de Etiqueta Gerada sem querer).
+            $statusAnteriorKey = self::normalizarStatusProgressao((string) $statusAnterior);
+            if (self::ehRegressaoPosEtiqueta((string) $statusAnterior, $novoStatusKey)) {
+                $labels = self::getStatusListCanonical();
+                $lblAnterior = (string) ($labels[$statusAnteriorKey] ?? $statusAnteriorKey);
+                $lblNovo = (string) ($labels[$novoStatusKey] ?? $novoStatusKey);
+                if ((int) $request->getParam('confirmar_regressao', 0) !== 1) {
+                    $qs = ['confirmar_regressao' => 1];
+                    if ($estornar) {
+                        $qs['estornar'] = 1;
+                    }
+                    $urlConfirmar = '/admin/pedidos/atualizar-status/' . (int) $id . '/' . rawurlencode((string) $novoStatus) . '?' . http_build_query($qs);
+                    echo '<div class="alert alert-warning">Este pedido está em <strong>' . htmlspecialchars($lblAnterior) . '</strong> e já tem etiqueta. '
+                        . 'Você está voltando o status para <strong>' . htmlspecialchars($lblNovo) . '</strong>, uma etapa anterior. '
+                        . 'Confirme somente se isso for intencional.</div>';
+                    echo '<a href="' . htmlspecialchars($urlConfirmar) . '" class="btn btn-danger me-2">Confirmar mudança para ' . htmlspecialchars($lblNovo) . '</a>';
+                    echo '<a href="/admin/pedidos/detalhes/' . (int) $id . '" class="btn btn-secondary">Cancelar e voltar</a>';
+                    exit;
+                }
+            }
+
             $cicloFechado = in_array($novoStatusKey, [
                 'produto_consolidado',
                 'consolidado',
@@ -7833,7 +7893,10 @@ HTML;
                     if (is_array($colsH)) {
                         $colUser = in_array('alterado_por', $colsH, true) ? 'alterado_por' : (in_array('usuario_id', $colsH, true) ? 'usuario_id' : 'alterado_por');
                         $hasStatusAnterior = in_array('status_anterior', $colsH, true);
-                        $hasStatusNovo = in_array('status_novo', $colsH, true);
+                        // A tabela usa 'novo_status' (o modelo PedidoEcommerce grava nela). Antes só
+                        // aceitava 'status_novo' e a troca manual nunca entrava no histórico.
+                        $colStatusNovo = in_array('novo_status', $colsH, true) ? 'novo_status' : (in_array('status_novo', $colsH, true) ? 'status_novo' : '');
+                        $hasStatusNovo = $colStatusNovo !== '';
                         $hasObs = in_array('observacao', $colsH, true);
                         $hasCreatedAt = in_array('created_at', $colsH, true);
                         if ($hasStatusNovo) {
@@ -7859,14 +7922,14 @@ HTML;
                                 $vals[] = '?';
                                 $bind[] = $statusAnterior;
                             }
-                            $fields[] = 'status_novo';
+                            $fields[] = $colStatusNovo;
                             $vals[] = '?';
                             $bind[] = (string) $novoStatus;
 
                             if ($hasObs) {
                                 $fields[] = 'observacao';
                                 $vals[] = '?';
-                                $bind[] = (string) ($observacao ?? '');
+                                $bind[] = (string) ($observacaoHistorico ?? '');
                             }
 
                             if (!empty($colUser)) {
@@ -8492,6 +8555,36 @@ HTML;
                 }
             }
 
+            // Status atual de cada pedido (para o histórico e para a proteção de regressão).
+            $statusAnteriores = [];
+            try {
+                $phAnt = implode(',', array_fill(0, count($ids), '?'));
+                $stAnt = $pdo->prepare("SELECT id, {$statusCol} AS st FROM pedidos WHERE id IN ({$phAnt})");
+                $stAnt->execute(array_values($ids));
+                foreach (($stAnt->fetchAll(\PDO::FETCH_ASSOC) ?: []) as $rAnt) {
+                    $statusAnteriores[(int) $rAnt['id']] = (string) ($rAnt['st'] ?? '');
+                }
+            } catch (\Exception $e) {
+                $statusAnteriores = [];
+            }
+
+            // Proteção: voltar pedidos que já têm etiqueta para uma etapa anterior exige confirmação.
+            $regressoes = [];
+            foreach ($statusAnteriores as $pidAnt => $stAntPed) {
+                if (self::ehRegressaoPosEtiqueta($stAntPed, $novoStatus)) {
+                    $regressoes[] = $pidAnt;
+                }
+            }
+            if (!empty($regressoes) && empty($body['confirmar_regressao'])) {
+                echo json_encode([
+                    'success' => false,
+                    'precisa_confirmar_regressao' => true,
+                    'pedidos' => $regressoes,
+                    'error' => 'Os pedidos #' . implode(', #', $regressoes) . ' já têm etiqueta (Etiqueta Gerada ou depois). Você está voltando o status deles para uma etapa anterior. Confirma?',
+                ]);
+                exit;
+            }
+
             $set = [$statusCol . ' = ?'];
             $baseParams = [$novoStatus];
 
@@ -8546,10 +8639,24 @@ HTML;
                         if ($uSess > 0) $uid = $uSess;
                     } catch (\Exception $e) {}
 
+                    // A tabela usa 'novo_status' (antes gravava em 'status_novo', que não existe,
+                    // e a alteração em massa nunca entrava no histórico).
+                    $colsHM = [];
+                    try { $stCHM = $pdo->query('DESCRIBE pedido_status_history'); $colsHM = $stCHM ? ($stCHM->fetchAll(\PDO::FETCH_COLUMN) ?: []) : []; } catch (\Exception $e) {}
+                    $colNovoM = in_array('novo_status', $colsHM, true) ? 'novo_status' : 'status_novo';
+                    $temAnteriorM = in_array('status_anterior', $colsHM, true);
+                    $colUserM = in_array('alterado_por', $colsHM, true) ? 'alterado_por' : (in_array('usuario_id', $colsHM, true) ? 'usuario_id' : 'alterado_por');
+
+                    $sqlHM = $temAnteriorM
+                        ? "INSERT INTO pedido_status_history (pedido_id, status_anterior, {$colNovoM}, {$colUserM}, observacao, created_at) VALUES (?, ?, ?, ?, ?, NOW())"
+                        : "INSERT INTO pedido_status_history (pedido_id, {$colNovoM}, {$colUserM}, observacao, created_at) VALUES (?, ?, ?, ?, NOW())";
                     foreach ($ids as $pid) {
                         try {
-                            $stH = $pdo->prepare('INSERT INTO pedido_status_history (pedido_id, status_novo, alterado_por, observacao, created_at) VALUES (?, ?, ?, ?, NOW())');
-                            $stH->execute([$pid, $novoStatus, $uid, 'Alteração em massa']);
+                            $stH = $pdo->prepare($sqlHM);
+                            $bindHM = $temAnteriorM
+                                ? [$pid, $statusAnteriores[(int) $pid] ?? null, $novoStatus, $uid, 'Alteração em massa']
+                                : [$pid, $novoStatus, $uid, 'Alteração em massa'];
+                            $stH->execute($bindHM);
                         } catch (\Exception $e) {}
                     }
                 }

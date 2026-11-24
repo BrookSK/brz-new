@@ -9,6 +9,9 @@ class Router {
     /** Cache das colunas de auditoria_logs (evita DESCRIBE a cada request admin). */
     private static $auditoriaColsCache = null;
 
+    /** Evita gravar a mesma request duas vezes (fluxo normal + shutdown). */
+    private $auditoriaRegistrada = false;
+
     private function maskSensitive(array $data): array {
         $sensitive = ['senha', 'password', 'pass', 'token', 'access_token', 'secret', 'api_key', 'card_number', 'cpf', 'cnpj'];
         $out = [];
@@ -31,6 +34,10 @@ class Router {
     }
 
     private function registrarAuditoriaAuto(string $httpMethod, string $path, $controllerClass, ?string $controllerMethod, array $params, Request $request, ?int $statusCode = null, ?int $durationMs = null): void {
+        if ($this->auditoriaRegistrada) {
+            return;
+        }
+        $this->auditoriaRegistrada = true;
         try {
             // Registrar todos os acessos do admin
             if (strpos($path, '/admin') !== 0) {
@@ -232,6 +239,20 @@ class Router {
 
         $controllerClass = $matchedRoute['controller'];
         $controllerMethod = $matchedRoute['method'];
+
+        // Muitas telas do admin terminam com exit (redirect/JSON) e nunca voltavam para cá,
+        // então a ação não era auditada (ex.: troca manual de status do pedido). O shutdown
+        // garante o registro nesses casos; a flag evita gravar duas vezes.
+        if (strpos((string) $path, '/admin') === 0) {
+            register_shutdown_function(function () use ($method, $path, $controllerClass, $controllerMethod, $params, $request, $t0) {
+                if ($this->auditoriaRegistrada) {
+                    return;
+                }
+                $statusCode = http_response_code();
+                $dt = (int) round((microtime(true) - $t0) * 1000);
+                $this->registrarAuditoriaAuto((string) $method, (string) $path, $controllerClass, $controllerMethod, $params, $request, $statusCode ?: null, $dt);
+            });
+        }
 
         try {
             // Verificar se é uma função anônima/closure
