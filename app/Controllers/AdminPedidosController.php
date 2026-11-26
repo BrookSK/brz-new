@@ -4585,13 +4585,15 @@ HTML;
                                             if ($ncmVal === '' && $ncmProd !== '') {
                                                 $ncmVal = $ncmProd;
                                             }
+                                            // Itens de redirecionamento: o NCM é salvo no item do pedido (não em produtos)
+                                            $pedidoItemIdAttr = ' data-pedido-item-id="' . (int) ($item['id'] ?? 0) . '"';
                                             if ($ncmVal !== '') {
                                                 $ncmHtml = '<span>' . htmlspecialchars($ncmVal, ENT_QUOTES, 'UTF-8') . '</span>'
-                                                    . ' <a href="#" class="text-muted js-ncm-quick" data-produto-id="' . (int) $pidItem . '" data-ncm-current="' . htmlspecialchars($ncmVal, ENT_QUOTES, 'UTF-8') . '" title="' . htmlspecialchars(__('admin.order_details.edit_ncm', 'Editar NCM'), ENT_QUOTES, 'UTF-8') . '" style="text-decoration:none;">'
+                                                    . ' <a href="#" class="text-muted js-ncm-quick" data-produto-id="' . (int) $pidItem . '"' . $pedidoItemIdAttr . ' data-ncm-current="' . htmlspecialchars($ncmVal, ENT_QUOTES, 'UTF-8') . '" title="' . htmlspecialchars(__('admin.order_details.edit_ncm', 'Editar NCM'), ENT_QUOTES, 'UTF-8') . '" style="text-decoration:none;">'
                                                     . '<i class="fas fa-pen-to-square"></i>'
                                                     . '</a>';
                                             } else {
-                                                $ncmHtml = '<a href="#" class="badge bg-warning text-dark js-ncm-quick" data-produto-id="' . (int) $pidItem . '" style="text-decoration:none;">' . __('admin.order_details.no_ncm', 'Sem NCM') . '</a>';
+                                                $ncmHtml = '<a href="#" class="badge bg-warning text-dark js-ncm-quick" data-produto-id="' . (int) $pidItem . '"' . $pedidoItemIdAttr . ' style="text-decoration:none;">' . __('admin.order_details.no_ncm', 'Sem NCM') . '</a>';
                                             }
 
                                             $acoesHtml = '';
@@ -4726,7 +4728,7 @@ HTML;
 <script>(function(){
     function qs(sel, root){ return (root||document).querySelector(sel); }
     function qsa(sel, root){ return Array.prototype.slice.call((root||document).querySelectorAll(sel)); }
-    var state = { produtoId: 0, selectedNcm: "", triggerEl: null };
+    var state = { produtoId: 0, pedidoItemId: 0, selectedNcm: "", triggerEl: null };
 
     function setAlert(msg, cls){
         var el = qs("#ncmQuickAlert");
@@ -4777,9 +4779,10 @@ HTML;
             body: body.toString()
         }).then(function(r){ return r.json(); });
     }
-    function doSave(produtoId, ncm){
+    function doSave(produtoId, ncm, pedidoItemId){
         var body = new URLSearchParams();
         body.set("ncm", String(ncm||""));
+        if(pedidoItemId){ body.set("pedido_item_id", String(pedidoItemId)); }
         return fetch("/admin/produtos/ncm/atualizar/" + encodeURIComponent(String(produtoId||"")), {
             method: "POST",
             headers: {"Content-Type": "application/x-www-form-urlencoded"},
@@ -4793,6 +4796,7 @@ HTML;
         ev.preventDefault();
         state.triggerEl = a;
         state.produtoId = parseInt(a.getAttribute("data-produto-id")||"0", 10) || 0;
+        state.pedidoItemId = parseInt(a.getAttribute("data-pedido-item-id")||"0", 10) || 0;
         state.selectedNcm = String(a.getAttribute("data-ncm-current")||"");
         var hid = qs("#ncmQuickProdutoId");
         if(hid) hid.value = String(state.produtoId||"");
@@ -4831,7 +4835,7 @@ HTML;
             if(!state.produtoId || !state.selectedNcm) return;
             setAlert({$jsNcmSaving}, "alert-info");
             btnSave.disabled = true;
-            doSave(state.produtoId, state.selectedNcm).then(function(j){
+            doSave(state.produtoId, state.selectedNcm, state.pedidoItemId).then(function(j){
                 if(!j || !j.success){
                     setAlert((j && j.error) ? j.error : {$jsNcmSaveFail}, "alert-warning");
                     btnSave.disabled = false;
@@ -4844,7 +4848,7 @@ HTML;
                         var ncmNew = String(j.ncm || state.selectedNcm || '');
                         if(ncmNew){
                             td.innerHTML = '<span>' + ncmNew + '</span> ' +
-                                '<a href="#" class="text-muted js-ncm-quick" data-produto-id="' + String(state.produtoId) + '" data-ncm-current="' + ncmNew + '" title="{$jsEditNcmTitle}" style="text-decoration:none;">' +
+                                '<a href="#" class="text-muted js-ncm-quick" data-produto-id="' + String(state.produtoId) + '" data-pedido-item-id="' + String(state.pedidoItemId||0) + '" data-ncm-current="' + ncmNew + '" title="{$jsEditNcmTitle}" style="text-decoration:none;">' +
                                 '<i class="fas fa-pen-to-square"></i>' +
                                 '</a>';
                         }

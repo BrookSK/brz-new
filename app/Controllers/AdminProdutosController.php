@@ -8900,6 +8900,16 @@ HTMLSCRIPT;
                 $this->json(['success' => false, 'error' => 'Coluna de custo não encontrada em produtos'], 500);
             }
 
+            // Itens de redirecionamento têm ID virtual (999990 + pacote) sem produto real:
+            // antes o UPDATE não afetava nada e a tela dizia "salvo".
+            $stEx = $pdo->prepare('SELECT COUNT(*) FROM produtos WHERE id = ?');
+            $stEx->execute([(int) $produtoId]);
+            if ((int) $stEx->fetchColumn() === 0) {
+                $this->json(['success' => false, 'error' => ((int) $produtoId >= 999990)
+                    ? 'Item de redirecionamento não tem cadastro de produto, então não tem custo para editar aqui. Nada foi salvo.'
+                    : 'Produto não encontrado. Nada foi salvo.'], 404);
+            }
+
             $st = $pdo->prepare('UPDATE produtos SET ' . $colCusto . ' = ? WHERE id = ?');
             $st->execute([$custoVal, (int) $produtoId]);
 
@@ -8938,6 +8948,61 @@ HTMLSCRIPT;
             $this->json(['success' => false, 'error' => 'NCM não encontrado na lista'], 400);
         }
 
+        // Itens de redirecionamento usam um ID virtual (999990 + pacote) que não existe em
+        // produtos. O NCM deles fica no próprio item do pedido (pedido_itens.ncm), no pacote
+        // recebido e no item do invoice. Antes o UPDATE em produtos não afetava nada e a
+        // tela dizia "salvo" sem salvar.
+        if ($produtoId >= 999990) {
+            $auth->requerPerfis(['admin', 'vendedor', 'suporte']);
+            $pedidoItemId = (int) $request->getParam('pedido_item_id');
+            if ($pedidoItemId <= 0) {
+                $this->json(['success' => false, 'error' => 'Item de redirecionamento sem referência do pedido. Recarregue a página e tente de novo.'], 400);
+            }
+            try {
+                $pdo = \Config\Database::getConnection();
+                $st = $pdo->prepare('SELECT id, pedido_id, pacote_id FROM pedido_itens WHERE id = ? AND produto_id = ? LIMIT 1');
+                $st->execute([$pedidoItemId, $produtoId]);
+                $itemRow = $st->fetch(\PDO::FETCH_ASSOC);
+                if (!$itemRow) {
+                    $this->json(['success' => false, 'error' => 'Item do pedido não encontrado'], 404);
+                }
+
+                $pdo->prepare('UPDATE pedido_itens SET ncm = ? WHERE id = ?')->execute([(string) $ncmDigits, $pedidoItemId]);
+
+                // Pacote recebido (origem dos dados do redirecionamento)
+                $pacoteId = (int) ($itemRow['pacote_id'] ?? 0);
+                if ($pacoteId <= 0) {
+                    $pacoteId = $produtoId - 999990;
+                }
+                if ($pacoteId > 0) {
+                    try {
+                        $pdo->prepare('UPDATE pacotes_recebidos SET ncm = ? WHERE id = ?')->execute([(string) $ncmDigits, $pacoteId]);
+                    } catch (\Exception $e) {}
+                }
+
+                // Invoice: a etiqueta usa os itens do invoice confirmado quando existe
+                try {
+                    $pdo->prepare(
+                        'UPDATE pedido_invoice_items pii
+                         INNER JOIN pedido_invoices pv ON pv.id = pii.invoice_id
+                         SET pii.ncm = ?
+                         WHERE pv.pedido_id = ?
+                           AND (pii.pedido_item_id = ? OR (pii.pedido_item_id IS NULL AND pii.pacote_id = ?))'
+                    )->execute([(string) $ncmDigits, (int) ($itemRow['pedido_id'] ?? 0), $pedidoItemId, $pacoteId]);
+                } catch (\Exception $e) {}
+
+                $this->json([
+                    'success' => true,
+                    'produto_id' => $produtoId,
+                    'pedido_item_id' => $pedidoItemId,
+                    'ncm' => (string) $ncmDigits,
+                    'label' => (string) ($opts[$ncmDigits] ?? ''),
+                ]);
+            } catch (\Exception $e) {
+                $this->json(['success' => false, 'error' => $e->getMessage()], 500);
+            }
+        }
+
         try {
             $pdo = \Config\Database::getConnection();
             $this->requireProdutoOwnerIfRepresentante($pdo, (int) $produtoId);
@@ -8952,6 +9017,12 @@ HTMLSCRIPT;
             }
             if (!$colNcm) {
                 $this->json(['success' => false, 'error' => 'Coluna NCM não encontrada em produtos'], 500);
+            }
+
+            $stEx = $pdo->prepare('SELECT COUNT(*) FROM produtos WHERE id = ?');
+            $stEx->execute([(int) $produtoId]);
+            if ((int) $stEx->fetchColumn() === 0) {
+                $this->json(['success' => false, 'error' => 'Produto não encontrado. Nada foi salvo.'], 404);
             }
 
             $st = $pdo->prepare('UPDATE produtos SET ' . $colNcm . ' = ? WHERE id = ?');
