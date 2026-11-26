@@ -74,6 +74,31 @@ class AdminUsuariosHelper {
         return '';
     }
 
+    /**
+     * CPF/CNPJ são gravados só com dígitos. Quando a busca parece um documento digitado
+     * com pontuação (ex.: 444.861.798-03), também procura pelos dígitos, senão não acha.
+     */
+    private function addCondDocumentoSoDigitos(array &$conds, array &$params, string $busca, $colunasUsuarios, string $prefixo): void {
+        $busca = trim($busca);
+        if (!preg_match('/^[\d.\-\/\s]+$/', $busca)) {
+            return;
+        }
+        $digitos = preg_replace('/\D+/', '', $busca);
+        if (strlen($digitos) < 3 || $digitos === $busca) {
+            return;
+        }
+        $added = false;
+        foreach (['cpf', 'documento'] as $col) {
+            if (is_array($colunasUsuarios) && in_array($col, $colunasUsuarios, true)) {
+                $conds[] = $prefixo . $col . ' LIKE :busca_doc';
+                $added = true;
+            }
+        }
+        if ($added) {
+            $params[':busca_doc'] = '%' . $digitos . '%';
+        }
+    }
+
     public function getUsuariosComCarteira($busca = '', $limite = 12, $offset = 0, $ordem = '', $tipo = '', $periodo = '', $de = '', $ate = '') {
         $colunasUsuarios = $this->getColunasUsuarios();
         $buscaCols = ['u.nome', 'u.email'];
@@ -100,6 +125,7 @@ class AdminUsuariosHelper {
             foreach ($buscaCols as $c) {
                 $conds[] = $c . ' LIKE :busca';
             }
+            $this->addCondDocumentoSoDigitos($conds, $params, (string) $busca, $colunasUsuarios, 'u.');
             $sql .= " AND (" . implode(' OR ', $conds) . ")";
             $params[':busca'] = "%{$busca}%";
         }
@@ -172,6 +198,7 @@ class AdminUsuariosHelper {
             foreach ($buscaCols as $c) {
                 $conds[] = 'u.' . $c . ' LIKE :busca';
             }
+            $this->addCondDocumentoSoDigitos($conds, $params, (string) $busca, $colunasUsuarios, 'u.');
             $sql .= " AND (" . implode(' OR ', $conds) . ")";
             $params[':busca'] = "%{$busca}%";
         }
@@ -313,6 +340,9 @@ class AdminUsuariosHelper {
             if (in_array('documento', $colunas) && empty($documento) && !$allowMissingDocumento) {
                 throw new \Exception(__('admin.users.document_required', 'Documento é obrigatório'));
             }
+            if (!empty($documento)) {
+                $this->garantirDocumentoLivre((string) $documento, 0, $colunas);
+            }
 
             $insertCols = [];
             $placeholders = [];
@@ -407,6 +437,13 @@ class AdminUsuariosHelper {
                 $this->setIfColumnExists($setParts, $params, $colunas, 'data_nascimento', $dataNasc !== '' ? $dataNasc : null);
             }
 
+            // O documento é único na tabela. Avisar com clareza qual cadastro já usa este CPF,
+            // em vez do erro técnico do banco (Duplicate entry).
+            $docVerificar = preg_replace('/\D+/', '', (string) ($dados['documento'] ?? ($dados['cpf'] ?? '')));
+            if ($docVerificar !== '') {
+                $this->garantirDocumentoLivre($docVerificar, (int) $id, $colunas);
+            }
+
             if (in_array('cpf', $colunas)) {
                 $cpfNorm = isset($dados['cpf']) ? preg_replace('/\D+/', '', (string) $dados['cpf']) : null;
                 $this->setIfColumnExists($setParts, $params, $colunas, 'cpf', $cpfNorm !== '' ? $cpfNorm : null);
@@ -466,6 +503,35 @@ class AdminUsuariosHelper {
             
         } catch (\Exception $e) {
             throw new \Exception(__('admin.users.update_error', 'Erro ao atualizar usuário:') . ' ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Lança exceção legível se o CPF/CNPJ (só dígitos) já estiver em outro usuário.
+     */
+    private function garantirDocumentoLivre(string $digitos, int $ignorarId, $colunas): void {
+        $conds = [];
+        foreach (['documento', 'cpf'] as $col) {
+            if (is_array($colunas) && in_array($col, $colunas, true)) {
+                $conds[] = "REPLACE(REPLACE(REPLACE(REPLACE(COALESCE({$col},''),'.',''),'-',''),'/',''),' ','') = ?";
+            }
+        }
+        if (empty($conds)) {
+            return;
+        }
+        try {
+            $st = $this->pdo->prepare('SELECT id, nome, email FROM usuarios WHERE (' . implode(' OR ', $conds) . ') AND id <> ? LIMIT 1');
+            $st->execute(array_merge(array_fill(0, count($conds), $digitos), [$ignorarId]));
+            $outro = $st->fetch(\PDO::FETCH_ASSOC);
+        } catch (\Exception $e) {
+            return; // não bloquear por falha na verificação; o banco ainda protege
+        }
+        if ($outro) {
+            throw new \Exception(__('admin.users.document_in_use', 'Este CPF/documento já está cadastrado no usuário #{id} ({nome} - {email}). Remova ou corrija o documento naquele cadastro antes de usar aqui.', [
+                'id' => (int) $outro['id'],
+                'nome' => (string) ($outro['nome'] ?? ''),
+                'email' => (string) ($outro['email'] ?? ''),
+            ]));
         }
     }
 

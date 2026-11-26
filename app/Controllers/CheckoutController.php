@@ -200,6 +200,19 @@ class CheckoutController extends Controller {
             );
         }
 
+        // Registrar a recusa do gateway (mensagem e resposta crua, sem dados do cliente)
+        // para diagnosticar bloqueios como "Seu acesso está temporariamente restrito".
+        if (empty($result['success'])) {
+            try {
+                $raw = is_array($result['raw'] ?? null) ? $result['raw'] : [];
+                $resumoRaw = array_intersect_key($raw, array_flip(['status', 'code', 'message', 'errors']));
+                error_log('[CHECKOUT][CR_TAXAS] Recusa pedido #' . (int) $pedidoId . ' metodo=' . $billingType
+                    . ' valor=' . round($valor, 2) . ' erro=' . (string) ($result['error'] ?? '')
+                    . ' resposta=' . substr((string) json_encode($resumoRaw, JSON_UNESCAPED_UNICODE), 0, 1000));
+            } catch (\Throwable $e) {
+            }
+        }
+
         return $result;
     }
 
