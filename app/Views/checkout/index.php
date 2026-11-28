@@ -1342,6 +1342,177 @@
                                     onclick="console.log('🔍 [INLINE] Botão clicado!'); processarPedidoDireto();">
                                 <i class="fas fa-lock"></i> <?= __('checkout.finalize_secure', 'Finalizar Pedido com Pagamento Seguro') ?>
                             </button>
+
+                            <?php if (!empty($checkout_cr_via_whatsapp) && empty($is_payment_link)): ?>
+                            <?php
+                            // Itens exatamente como aparecem neste checkout (valores base em USD).
+                            $__itensWa = [];
+                            foreach (($items ?? []) as $__it) {
+                                $__itensWa[] = [
+                                    'nome' => (string) ($__it['nome'] ?? 'Produto'),
+                                    'variacao' => (string) ($__it['variacao_descricao'] ?? ''),
+                                    'quantidade' => (int) ($__it['quantidade'] ?? 1),
+                                    'subtotal_usd' => (float) ($__it['subtotal'] ?? 0),
+                                    'gratis' => !empty($__it['is_free_offer']),
+                                ];
+                            }
+                            ?>
+                            <!-- Câmbio Real desativado no checkout: pagamento em reais segue pelo WhatsApp -->
+                            <div class="alert alert-success small d-none mt-2" id="pagar-whatsapp-alert">
+                                <i class="fab fa-whatsapp me-1"></i>
+                                <?= __('checkout.pay_whatsapp_note', 'Para pagar em reais com esta forma de pagamento, finalize pelo WhatsApp. Nossa equipe recebe os itens e valores deste pedido e envia o pagamento para você.') ?>
+                            </div>
+                            <button type="button" class="btn btn-success btn-lg w-100 d-none" id="btn-pagar-whatsapp" onclick="pagarViaWhatsappCheckout()">
+                                <i class="fab fa-whatsapp"></i> <?= __('checkout.pay_whatsapp_btn', 'Pagar via WhatsApp') ?>
+                            </button>
+                            <script>
+                            (function () {
+                                var WA_NUMERO = <?= json_encode((string) ($whatsapp_pagamento_numero ?? ''), JSON_UNESCAPED_UNICODE) ?>;
+                                var WA_ITENS = <?= json_encode($__itensWa, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;
+                                var VIA_CR = ['pix', 'boleto', 'cartao_credito', 'cartao_debito', 'carne_braziliana'];
+                                var NOMES = {
+                                    pix: 'PIX', boleto: 'Boleto', cartao_credito: 'Cartão de Crédito',
+                                    cartao_debito: 'Cartão de Débito', carne_braziliana: 'Carnê Braziliana', carteira: 'Carteira + restante'
+                                };
+
+                                function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+                                function campo(nome) {
+                                    var form = document.getElementById('checkout-form');
+                                    var el = form ? form.querySelector('[name="' + nome + '"]') : null;
+                                    return el ? String(el.value || '').trim() : '';
+                                }
+                                function moeda() { return (val('moeda_hidden') || 'BRL').toUpperCase(); }
+                                function forma() { return val('forma_pagamento').toLowerCase(); }
+                                function rateBrl() {
+                                    var r = Number((window.exchangeRates && window.exchangeRates.BRL) || window.CAMBIOREAL_RATE_BRL || 0);
+                                    return (isFinite(r) && r > 0) ? r : 0;
+                                }
+                                function brl(usd) {
+                                    return 'R$ ' + (Number(usd || 0) * rateBrl()).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                                }
+
+                                // Carteira só usa o Câmbio Real quando sobra valor para o gateway
+                                // (o seletor secundário fica visível nesse caso).
+                                function carteiraTemRestante() {
+                                    var sec = document.getElementById('forma_pagamento_secundaria');
+                                    var cont = document.getElementById('pagamento-secundario-container');
+                                    return !!(sec && cont && cont.style.display !== 'none' && sec.style.display !== 'none');
+                                }
+
+                                function modoWhatsappAtivo() {
+                                    if (moeda() !== 'BRL') return false;
+                                    var f = forma();
+                                    if (VIA_CR.indexOf(f) >= 0) return true;
+                                    return f === 'carteira' && carteiraTemRestante();
+                                }
+                                window.__checkoutPagarViaWhatsapp = modoWhatsappAtivo;
+
+                                function montarMensagem() {
+                                    var nome = campo('nome');
+                                    var email = campo('email');
+                                    var f = forma();
+                                    var linhas = [];
+                                    linhas.push('Olá! Quero prosseguir com o pagamento do meu pedido pelo site.');
+                                    linhas.push('');
+                                    if (nome) linhas.push('Nome: ' + nome);
+                                    if (email) linhas.push('E-mail: ' + email);
+                                    linhas.push('Forma de pagamento: ' + (NOMES[f] || f) + ' (em reais)');
+                                    linhas.push('');
+                                    linhas.push('Itens:');
+                                    WA_ITENS.forEach(function (it) {
+                                        var desc = it.quantidade + 'x ' + it.nome + (it.variacao ? ' (' + it.variacao + ')' : '');
+                                        linhas.push('- ' + desc + ' — ' + (it.gratis ? 'grátis' : brl(it.subtotal_usd)));
+                                    });
+
+                                    // Mesmos valores (em USD) que o resumo do checkout converte para reais.
+                                    var v = window.checkoutOriginalValues || window.checkoutBaseValues || {};
+                                    linhas.push('');
+                                    linhas.push('Subtotal produtos: ' + brl(v.subtotal));
+                                    if (Number(v.cupomDesconto || 0) > 0) linhas.push('Desconto do cupom: -' + brl(v.cupomDesconto));
+                                    if (Number(v.taxaServico || 0) > 0) linhas.push('Taxa de serviço: ' + brl(v.taxaServico));
+                                    if (Number(v.impostos || 0) > 0) linhas.push('Impostos: ' + brl(v.impostos));
+                                    if (Number(v.impostoLocal || 0) > 0) linhas.push('Imposto local: ' + brl(v.impostoLocal));
+                                    linhas.push('Frete: ' + (Number(v.frete || 0) > 0 ? brl(v.frete) : 'grátis'));
+                                    linhas.push('Total: ' + brl(v.total));
+                                    return linhas.join('\n');
+                                }
+
+                                window.pagarViaWhatsappCheckout = function () {
+                                    var num = String(WA_NUMERO || '').replace(/\D+/g, '');
+                                    var url = 'https://wa.me/' + num + '?text=' + encodeURIComponent(montarMensagem());
+                                    var w = window.open(url, '_blank', 'noopener');
+                                    if (!w) { window.location.href = url; }
+                                };
+
+                                window.atualizarPagamentoWhatsappCheckout = function () {
+                                    var ativo = modoWhatsappAtivo();
+                                    var btnFin = document.getElementById('btn-finalizar');
+                                    var btnWa = document.getElementById('btn-pagar-whatsapp');
+                                    var alerta = document.getElementById('pagar-whatsapp-alert');
+                                    // "Demais países" já trocam o botão pelo atendimento; não interferir.
+                                    var btnAtend = document.getElementById('btn-atendimento-whatsapp');
+                                    var atendimentoAtivo = btnAtend && !btnAtend.classList.contains('d-none');
+                                    var mostrar = ativo && !atendimentoAtivo;
+
+                                    if (btnFin) btnFin.style.display = mostrar ? 'none' : '';
+                                    if (btnWa) btnWa.classList.toggle('d-none', !mostrar);
+                                    if (alerta) alerta.classList.toggle('d-none', !mostrar);
+
+                                    // Não pedir dados de cartão nem mostrar taxas do Câmbio Real.
+                                    if (mostrar) {
+                                        ['campos-cartao', 'cambioreal-fees-warning'].forEach(function (id) {
+                                            var el = document.getElementById(id);
+                                            if (el) el.style.display = 'none';
+                                        });
+                                        var bloco = document.getElementById('campos-cartao');
+                                        if (bloco) bloco.querySelectorAll('input, select').forEach(function (i) { i.required = false; });
+                                    }
+                                };
+
+                                // Reaplicar depois das funções da página que mostram campos de cartão
+                                // e o seletor secundário da carteira (também chamadas sem evento "change").
+                                function envolver(nomeFn) {
+                                    var orig = window[nomeFn];
+                                    if (typeof orig !== 'function' || orig.__waWrapped) return;
+                                    var novo = function () {
+                                        var r = orig.apply(this, arguments);
+                                        try { window.atualizarPagamentoWhatsappCheckout(); } catch (e) {}
+                                        return r;
+                                    };
+                                    novo.__waWrapped = true;
+                                    window[nomeFn] = novo;
+                                }
+                                function envolverTudo() {
+                                    envolver('atualizarFormaPagamento');
+                                    envolver('atualizarWalletBreakdown');
+                                    envolver('updatePaymentMethodsForCurrency');
+                                }
+
+                                function agendar() { setTimeout(window.atualizarPagamentoWhatsappCheckout, 0); }
+                                document.addEventListener('change', function (ev) {
+                                    var t = ev.target;
+                                    if (!t) return;
+                                    if (t.id === 'forma_pagamento' || t.id === 'forma_pagamento_secundaria' || t.id === 'pais' || t.name === 'currency_radio') {
+                                        agendar();
+                                    }
+                                }, true);
+                                document.addEventListener('click', function (ev) {
+                                    var t = ev.target;
+                                    if (t && t.closest && t.closest('#currency-radio-group')) setTimeout(window.atualizarPagamentoWhatsappCheckout, 50);
+                                }, true);
+                                function iniciar() {
+                                    envolverTudo();
+                                    setTimeout(window.atualizarPagamentoWhatsappCheckout, 50);
+                                }
+                                if (document.readyState === 'loading') {
+                                    document.addEventListener('DOMContentLoaded', iniciar);
+                                } else {
+                                    iniciar();
+                                }
+                                window.addEventListener('load', iniciar);
+                            })();
+                            </script>
+                            <?php endif; ?>
                             
                             <!-- Botão de Teste Inline -->
                             <button type="button" class="btn btn-warning btn-sm w-100 mt-2 d-none" 
@@ -2045,6 +2216,13 @@ async function processarPedidoDireto() {
         var whatsBtn = document.getElementById('btn-atendimento-whatsapp');
         alert('Para envios fora dos Estados Unidos e do Brasil, a compra é concluída pelo atendimento. Clique em "Falar com o atendimento (WhatsApp)".');
         if (whatsBtn) { try { whatsBtn.focus(); } catch (e) {} }
+        return;
+    }
+
+    // Câmbio Real desativado no checkout: pagamento em reais segue pelo WhatsApp.
+    if (typeof window.__checkoutPagarViaWhatsapp === 'function' && window.__checkoutPagarViaWhatsapp()) {
+        if (typeof window.atualizarPagamentoWhatsappCheckout === 'function') window.atualizarPagamentoWhatsappCheckout();
+        if (typeof window.pagarViaWhatsappCheckout === 'function') window.pagarViaWhatsappCheckout();
         return;
     }
 

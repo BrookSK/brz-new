@@ -800,6 +800,38 @@ class CheckoutController extends Controller {
         return floatval($v);
     }
 
+    /**
+     * Configurações > Pagamentos > "Checkout: pagar via WhatsApp".
+     * Quando ativo, o checkout do site não cobra pelo Câmbio Real (produtos nem taxas).
+     * Pedidos manuais e links de pagamento não passam por aqui e continuam normais.
+     */
+    private function isCheckoutCambioRealViaWhatsapp(): bool {
+        $v = strtolower(trim((string) $this->getConfigValue('pagamentos_cambioreal_checkout_whatsapp', '0')));
+        return in_array($v, ['1', 'true', 'on', 'yes'], true);
+    }
+
+    /** Número (só dígitos, com DDI) que recebe os pedidos de pagamento via WhatsApp. */
+    private function getWhatsappPagamentoCheckout(): string {
+        $v = preg_replace('/\D+/', '', (string) $this->getConfigValue('pagamentos_whatsapp_pagamento_numero', ''));
+        return $v !== '' ? $v : $this->getWhatsappAtendimento();
+    }
+
+    /**
+     * Formas de pagamento do checkout que, em reais, são cobradas pelo Câmbio Real.
+     * Carteira com restante para pagar usa o Câmbio Real na forma secundária.
+     */
+    private function formaCheckoutUsaCambioReal(string $forma, string $moeda, string $formaSecundaria = ''): bool {
+        if (strtoupper(trim($moeda)) !== 'BRL') {
+            return false;
+        }
+        $viaCr = ['pix', 'boleto', 'cartao_credito', 'cartao_debito', 'carne_braziliana'];
+        $forma = strtolower(trim($forma));
+        if (in_array($forma, $viaCr, true)) {
+            return true;
+        }
+        return $forma === 'carteira' && in_array(strtolower(trim($formaSecundaria)), $viaCr, true);
+    }
+
     private function getPixDescontoTaxaServicoPercent(): float {
         $v = $this->getConfigValue('pagamentos_pix_desconto_taxa_servico_percent', null);
         if ($v === null || $v === '') {
@@ -3485,6 +3517,8 @@ class CheckoutController extends Controller {
             'cambioreal_base_url' => $this->paymentService->getCambioRealBaseUrlPublic(),
             'cambioreal_rate_brl' => $rateBRL,
             'pix_desconto_taxa_servico_percent' => $this->getPixDescontoTaxaServicoPercent(),
+            'checkout_cr_via_whatsapp' => $this->isCheckoutCambioRealViaWhatsapp(),
+            'whatsapp_pagamento_numero' => $this->getWhatsappPagamentoCheckout(),
             'free_offer_info' => $this->calcularFreeOfferInfo($items),
             'wallet_eligible_amount' => ($this->getConfigValue('carteira_cobertura_modo', 'subtotal_taxa') === 'subtotal_taxa_impostos')
                 ? ($subtotal + $taxaServico + $impostos + ($impostoLocal ?? 0))
@@ -3895,6 +3929,20 @@ class CheckoutController extends Controller {
             return;
         }
 
+        // ─── Câmbio Real desativado no checkout (Configurações > Pagamentos) ─────
+        // Em reais, PIX/cartão/Carnê (e o restante da carteira) seriam cobrados pelo
+        // Câmbio Real. Com a opção ativa, o pagamento segue pelo WhatsApp e nenhuma
+        // cobrança nem pedido é criado aqui. A tela já mostra o botão; isto protege o servidor.
+        $moedaCheckoutCr = strtoupper(trim((string) ($dados['moeda'] ?? 'BRL')));
+        if ($this->isCheckoutCambioRealViaWhatsapp()
+            && $this->formaCheckoutUsaCambioReal((string) ($dados['forma_pagamento'] ?? ''), $moedaCheckoutCr, (string) ($dados['forma_pagamento_secundaria'] ?? ''))) {
+            $this->json([
+                'error' => 'Para pagar em reais com esta forma de pagamento, finalize pelo WhatsApp. Clique em "Pagar via WhatsApp".',
+                'pagar_via_whatsapp' => true,
+            ], 422);
+            return;
+        }
+
         // Validar valor mínimo de produtos (USD 5.00) — sempre em USD
         $subtotalCheckUsd = 0;
         $temPacoteRedirecionamento = false;
@@ -4206,6 +4254,18 @@ class CheckoutController extends Controller {
                             ob_end_clean();
                             $this->reverterDebitoCarteira((int) ($usuario['id'] ?? 0), (int) $pedidoId, $debitAmount, $moedaPedidoWallet);
                             $this->json(['error' => 'Selecione uma forma de pagamento secundária para os impostos e diferença.'], 400);
+                            return;
+                        }
+
+                        // Câmbio Real desativado no checkout: o restante não pode ser cobrado aqui.
+                        // Devolver o saldo debitado e mandar o cliente para o WhatsApp.
+                        if ($this->isCheckoutCambioRealViaWhatsapp() && strtoupper($moedaPedidoWallet) === 'BRL') {
+                            ob_end_clean();
+                            $this->reverterDebitoCarteira((int) ($usuario['id'] ?? 0), (int) $pedidoId, $debitAmount, $moedaPedidoWallet);
+                            $this->json([
+                                'error' => 'O saldo da carteira não cobre todo o pedido. Para pagar o restante em reais, finalize pelo WhatsApp. Clique em "Pagar via WhatsApp".',
+                                'pagar_via_whatsapp' => true,
+                            ], 422);
                             return;
                         }
 

@@ -2326,7 +2326,25 @@ class AdminConfiguracoesController extends Controller {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div class="col-md-6"></div>
+                                                <div class="col-md-6">
+                                                    <div class="card border-success">
+                                                        <div class="card-header bg-success bg-opacity-10 d-flex justify-content-between align-items-center gap-2">
+                                                            <h6 class="mb-0"><i class="fab fa-whatsapp text-success me-1"></i>' . __('admin.settings.payments_checkout_whatsapp_title', 'Checkout: pagar via WhatsApp') . '</h6>
+                                                            <div class="form-check form-switch mb-0">
+                                                                <input class="form-check-input" type="checkbox" id="cambioreal_checkout_whatsapp" name="pagamentos_cambioreal_checkout_whatsapp" value="1" ' . ($this->getConfigValue($config, 'pagamentos', 'cambioreal_checkout_whatsapp', '0') === '1' ? 'checked' : '') . '>
+                                                                <label class="form-check-label" for="cambioreal_checkout_whatsapp">' . __('admin.settings.payments_active', 'Ativo') . '</label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="card-body">
+                                                            <p class="small text-muted mb-3">' . __('admin.settings.payments_checkout_whatsapp_hint', 'Quando ativo, o checkout do site para de cobrar pelo Câmbio Real (produtos e taxas). Em reais, PIX, cartão e Carnê mostram o botão "Pagar via WhatsApp", que abre uma conversa com os itens e valores do checkout. Pedidos manuais e links de pagamento continuam usando o Câmbio Real normalmente. Pagamentos em dólar (Stripe) e com saldo total da carteira não mudam.') . '</p>
+                                                            <div class="mb-0">
+                                                                <label class="form-label">' . __('admin.settings.payments_checkout_whatsapp_number', 'Número do WhatsApp (com DDI)') . '</label>
+                                                                <input type="text" class="form-control" name="pagamentos_whatsapp_pagamento_numero" inputmode="tel" placeholder="13053638204" value="' . htmlspecialchars($this->getConfigValue($config, 'pagamentos', 'whatsapp_pagamento_numero', ''), ENT_QUOTES, 'UTF-8') . '">
+                                                                <div class="form-text">' . __('admin.settings.payments_checkout_whatsapp_number_hint', 'Só números, com código do país. Ex.: 5511999999999 (Brasil) ou 13053638204 (EUA). Vazio = número de atendimento padrão.') . '</div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
                                             
                                             <hr>
@@ -5016,7 +5034,7 @@ HTML;
                 'loja' => ['nome', 'descricao', 'email', 'telefone', 'endereco', 'logo', 'conversao_moeda_ativa'],
                 'layout' => ['banners', 'banners_en', 'logo', 'logo_footer', 'logo_admin', 'favicon'],
                 'email' => ['driver', 'host', 'port', 'username', 'password', 'encryption', 'from', 'from_name', 'test_to'],
-                'pagamentos' => ['asaas_enabled', 'asaas_ambiente', 'asaas_api_key', 'stripe_enabled', 'stripe_ambiente', 'stripe_publishable_key', 'stripe_secret_key', 'stripe_webhook_secret', 'appmax_enabled', 'appmax_client_id', 'appmax_client_secret', 'appmax_app_id', 'appmax_access_token', 'appmax_ambiente', 'appmax_base_url', 'mercadopago_enabled', 'mercadopago_access_token', 'mercadopago_public_key', 'mercadopago_client_id', 'mercadopago_client_secret', 'cambioreal_enabled', 'cambioreal_base_url', 'cambioreal_app_id', 'cambioreal_app_public', 'cambioreal_app_secret', 'cambioreal_taxas_app_id', 'cambioreal_taxas_app_public', 'cambioreal_taxas_app_secret', 'webhook_link_pagamento_pedido_manual_url', 'pix_desconto_taxa_servico_percent'],
+                'pagamentos' => ['asaas_enabled', 'asaas_ambiente', 'asaas_api_key', 'stripe_enabled', 'stripe_ambiente', 'stripe_publishable_key', 'stripe_secret_key', 'stripe_webhook_secret', 'appmax_enabled', 'appmax_client_id', 'appmax_client_secret', 'appmax_app_id', 'appmax_access_token', 'appmax_ambiente', 'appmax_base_url', 'mercadopago_enabled', 'mercadopago_access_token', 'mercadopago_public_key', 'mercadopago_client_id', 'mercadopago_client_secret', 'cambioreal_enabled', 'cambioreal_base_url', 'cambioreal_app_id', 'cambioreal_app_public', 'cambioreal_app_secret', 'cambioreal_taxas_app_id', 'cambioreal_taxas_app_public', 'cambioreal_taxas_app_secret', 'webhook_link_pagamento_pedido_manual_url', 'pix_desconto_taxa_servico_percent', 'cambioreal_checkout_whatsapp', 'whatsapp_pagamento_numero'],
                 'clube' => ['cashback_percent', 'rendimento_percent', 'rendimento_turbo_percent', 'rendimento_intervalo_valor', 'rendimento_intervalo_unidade', 'cron_secret'],
                 'comissao' => ['manual_faixas', 'processamento_percent', 'janela_primeiro_inicio', 'janela_primeiro_fim', 'janela_duracao_dias'],
                 'demandas' => ['demandas_senha_painel', 'demandas_emails_notificacao', 'demandas_webhook_url', 'demandas_usuarios_notificacao'],
@@ -5042,7 +5060,7 @@ HTML;
             // usam exclusivamente as contas nomeadas FedEx e UPS.
             $configMap['shippo'] = ['enabled', 'ambiente', 'api_token', 'sender_name', 'sender_company', 'sender_street1', 'sender_street2', 'sender_city', 'sender_state', 'sender_zip', 'sender_country', 'sender_phone', 'sender_email', 'fedex_enabled', 'fedex_carrier_account', 'fedex_servicelevel_token', 'ups_enabled', 'ups_carrier_account', 'ups_servicelevel_token', 'label_file_type', 'massa_mode', 'contents_type'];
             
-            $checkboxKeys = ['calcular_automatico', 'sitemap_gerado', 'manutencao', 'debug', 'cache_ativado', 'site_lock_enabled', 'welcome_popup_enabled', 'assessoria_enabled', 'asaas_enabled', 'stripe_enabled', 'appmax_enabled', 'mercadopago_enabled', 'cambioreal_enabled', 'wexpress_enabled', 'sigep_enabled', 'correios_tracking_enabled', 'shipstation_enabled', 'taxa_servico_ativo', 'conversao_moeda_ativa', 'enabled'];
+            $checkboxKeys = ['calcular_automatico', 'sitemap_gerado', 'manutencao', 'debug', 'cache_ativado', 'site_lock_enabled', 'welcome_popup_enabled', 'assessoria_enabled', 'asaas_enabled', 'stripe_enabled', 'appmax_enabled', 'mercadopago_enabled', 'cambioreal_enabled', 'cambioreal_checkout_whatsapp', 'wexpress_enabled', 'sigep_enabled', 'correios_tracking_enabled', 'shipstation_enabled', 'taxa_servico_ativo', 'conversao_moeda_ativa', 'enabled'];
 
             foreach ($configMap as $categoria => $chaves) {
                 foreach ($chaves as $chave) {
@@ -5086,6 +5104,9 @@ HTML;
                             $valor = is_numeric($valor) ? (float) $valor : 0;
                             if ($valor < 0) $valor = 0;
                             if ($valor > 100) $valor = 100;
+                        }
+                        if ($categoria === 'pagamentos' && $chave === 'whatsapp_pagamento_numero') {
+                            $valor = preg_replace('/\D+/', '', (string) $valor);
                         }
                         if ($categoria === 'pagamentos' && $chave === 'pix_desconto_taxa_servico_percent') {
                             $valor = is_numeric($valor) ? (float) $valor : 0;
