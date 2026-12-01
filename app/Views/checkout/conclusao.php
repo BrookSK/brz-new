@@ -431,8 +431,31 @@
                         $pImposto = $splitPagamentos['imposto'] ?? null;
                         $pCarteira = $splitPagamentos['carteira'] ?? null;
 
-                        $renderSplitBox = function (string $titulo, ?array $row) {
+                        $numeroPedidoWa = (string) ($pedido['numero_pedido'] ?? ($pedido['id'] ?? ''));
+                        $renderSplitBox = function (string $titulo, ?array $row) use ($numeroPedidoWa) {
                             if (empty($row)) {
+                                return;
+                            }
+
+                            // Pagamentos do cliente via WhatsApp: não exibir PIX/boleto do Câmbio Real.
+                            $gwRow = strtolower(trim((string) ($row['gateway'] ?? '')));
+                            $stRow = strtoupper(trim((string) ($row['status'] ?? '')));
+                            $rowPago = in_array($stRow, ['APPROVED', 'CONFIRMED', 'RECEIVED', 'PAID', 'SUCCEEDED', 'SUCCESS'], true);
+                            if (!$rowPago && strpos($gwRow, 'cambioreal') === 0 && \App\Services\PagamentoWhatsappService::ativo()) {
+                                $moedaRow = strtoupper((string) ($row['moeda'] ?? 'BRL'));
+                                $valorFmt = ($moedaRow === 'USD' ? 'US$ ' : 'R$ ') . number_format((float) ($row['valor'] ?? 0), 2, ',', '.');
+                                $urlWa = \App\Services\PagamentoWhatsappService::url(
+                                    "Olá! Quero pagar o meu pedido pelo site.\n\nPedido: " . $numeroPedidoWa . "\n" . $titulo . "\nValor: " . $valorFmt
+                                );
+                                ?>
+                                <div class="border rounded p-3 mb-3" style="background: rgba(34, 197, 94, 0.06);">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div><strong><?= htmlspecialchars($titulo) ?></strong> <span class="text-muted"><?= htmlspecialchars($valorFmt) ?></span></div>
+                                        <a class="btn btn-sm btn-success" href="<?= htmlspecialchars($urlWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"><i class="fab fa-whatsapp me-1"></i>Pagar via WhatsApp</a>
+                                    </div>
+                                    <div class="small text-muted mt-1">Este pagamento agora é feito com a nossa equipe pelo WhatsApp.</div>
+                                </div>
+                                <?php
                                 return;
                             }
 

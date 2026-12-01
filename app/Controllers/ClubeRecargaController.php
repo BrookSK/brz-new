@@ -430,6 +430,8 @@ class ClubeRecargaController extends Controller {
             'clube_total_pago_brl' => $totalPagoBrl,
             'clube_cap_reached' => $capReached,
             'logged_user' => $loggedUser,
+            'pagar_via_whatsapp' => \App\Services\PagamentoWhatsappService::ativo(),
+            'whatsapp_pagamento_numero' => \App\Services\PagamentoWhatsappService::numero(),
         ]);
     }
 
@@ -479,6 +481,13 @@ class ClubeRecargaController extends Controller {
         $metodo = strtolower(trim((string) ($data['metodo'] ?? 'pix')));
         if (!in_array($metodo, ['pix', 'card'], true)) {
             $metodo = 'pix';
+        }
+
+        // PIX da recarga é cobrado pelo Câmbio Real. Com os pagamentos do cliente via
+        // WhatsApp, a recarga não é criada aqui (a tela abre o WhatsApp).
+        if ($metodo === 'pix' && \App\Services\PagamentoWhatsappService::ativo()) {
+            $this->json(['success' => false, 'error' => \App\Services\PagamentoWhatsappService::mensagemBloqueio(), 'pagar_via_whatsapp' => true], 422);
+            return;
         }
 
         $aceitou = !empty($data['aceitou_termos']);

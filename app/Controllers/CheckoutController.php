@@ -806,14 +806,12 @@ class CheckoutController extends Controller {
      * Pedidos manuais e links de pagamento não passam por aqui e continuam normais.
      */
     private function isCheckoutCambioRealViaWhatsapp(): bool {
-        $v = strtolower(trim((string) $this->getConfigValue('pagamentos_cambioreal_checkout_whatsapp', '0')));
-        return in_array($v, ['1', 'true', 'on', 'yes'], true);
+        return \App\Services\PagamentoWhatsappService::ativo();
     }
 
     /** Número (só dígitos, com DDI) que recebe os pedidos de pagamento via WhatsApp. */
     private function getWhatsappPagamentoCheckout(): string {
-        $v = preg_replace('/\D+/', '', (string) $this->getConfigValue('pagamentos_whatsapp_pagamento_numero', ''));
-        return $v !== '' ? $v : $this->getWhatsappAtendimento();
+        return \App\Services\PagamentoWhatsappService::numero();
     }
 
     /**

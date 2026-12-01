@@ -6,6 +6,8 @@ foreach ($carne['parcelas'] as $pp) { if ($pp['status'] === 'paga') $pagas++; }
 $total = (int) $carne['quantidade_parcelas'];
 $progresso = $total > 0 ? round(($pagas / $total) * 100) : 0;
 $pedidoCancelado = in_array(strtolower(trim((string) ($carne['pedido_status'] ?? ''))), ['cancelado','cancelada','cancelled','canceled'], true);
+// Pagamentos do cliente via WhatsApp: não exibir PIX/boletos do Câmbio Real nem gerar novos.
+$pagWhats = \App\Services\PagamentoWhatsappService::ativo();
 ?>
 <div class="container py-5">
     <div class="row g-4">
@@ -106,6 +108,62 @@ $pedidoCancelado = in_array(strtolower(trim((string) ($carne['pedido_status'] ??
                             <span class="badge bg-danger"><i class="fas fa-ban me-1"></i>Cancelado</span>
                             <div class="small text-muted mt-1">Pagamento bloqueado — pedido cancelado</div>
                         </div>
+                        <?php elseif ($pagWhats): ?>
+                        <?php
+                        // Valor que falta desta parcela (partes já pagas não entram).
+                        $faltaProd = !empty($p['boleto_produtos_pago']) ? 0.0 : (float) $p['valor_produtos'];
+                        $faltaTax = !empty($p['boleto_taxas_pago']) ? 0.0 : (float) $p['valor_taxas'];
+                        $fmtWa = static fn($v) => 'R$ ' . number_format((float) $v, 2, ',', '.');
+                        $statusWa = in_array($p['status'], ['vencida', 'em_atraso'], true) ? ' (em atraso)' : '';
+                        $linhasWa = [
+                            'Olá! Quero pagar uma parcela do meu Carnê Braziliana.',
+                            '',
+                            'Pedido: #' . (int) $carne['pedido_id'],
+                            'Parcela: ' . (int) $p['numero_parcela'] . ' de ' . $total . $statusWa,
+                            'Vencimento: ' . date('d/m/Y', strtotime($p['vencimento'])),
+                        ];
+                        if ($faltaProd > 0) $linhasWa[] = 'Produtos: ' . $fmtWa($faltaProd);
+                        if ($faltaTax > 0) $linhasWa[] = 'Taxas: ' . $fmtWa($faltaTax);
+                        $linhasWa[] = 'Total a pagar: ' . $fmtWa($faltaProd + $faltaTax);
+                        $urlWa = \App\Services\PagamentoWhatsappService::url(implode("\n", $linhasWa));
+                        // Botão só para parcela em aberto/atrasada ou a próxima futura (antecipar, em ordem).
+                        $podePagarWa = in_array($p['status'], ['aguardando_pagamento', 'parcialmente_paga', 'reemitida', 'vencida', 'em_atraso'], true);
+                        if (!$podePagarWa && $p['status'] === 'pendente') {
+                            $numWa = (int) $p['numero_parcela'];
+                            $podePagarWa = ($numWa <= 1);
+                            foreach ($carne['parcelas'] as $pAntWa) {
+                                if ((int) $pAntWa['numero_parcela'] === $numWa - 1) { $podePagarWa = ($pAntWa['status'] === 'paga'); break; }
+                            }
+                        }
+                        ?>
+                        <div class="row text-center">
+                            <div class="col-6">
+                                <small class="text-muted">Produtos</small><br>
+                                <?php if (!empty($p['boleto_produtos_pago'])): ?>
+                                    <span class="text-success"><i class="fas fa-check me-1"></i>Pago</span>
+                                <?php else: ?>
+                                    <span class="fw-bold"><?= $fmtWa($p['valor_produtos']) ?></span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Taxas</small><br>
+                                <?php if (!empty($p['boleto_taxas_pago'])): ?>
+                                    <span class="text-success"><i class="fas fa-check me-1"></i>Pago</span>
+                                <?php else: ?>
+                                    <span class="fw-bold"><?= $fmtWa($p['valor_taxas']) ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php if ($podePagarWa): ?>
+                        <div class="text-center mt-3">
+                            <a href="<?= htmlspecialchars($urlWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-success w-100" style="max-width: 360px;">
+                                <i class="fab fa-whatsapp me-1"></i>Pagar via WhatsApp
+                            </a>
+                            <div class="small text-muted mt-1">Nossa equipe envia o pagamento desta parcela pelo WhatsApp.</div>
+                        </div>
+                        <?php else: ?>
+                        <div class="small text-muted text-center mt-2">Parcela futura. Pague as parcelas em ordem.</div>
+                        <?php endif; ?>
                         <?php else: ?>
                         <!-- Parcela pendente: mostrar pagamento -->
                         <div class="row">

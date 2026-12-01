@@ -131,7 +131,7 @@ ob_start();
 
                             <div id="qc_pix_box" class="border rounded p-3" style="display:none; background: rgba(11, 31, 58, 0.03);">
                                 <div class="fw-bold mb-2">PIX</div>
-                                <div id="qc_pix_status" class="text-muted small">Gere o pagamento para ver o QR Code.</div>
+                                <div id="qc_pix_status" class="text-muted small"><?= !empty($pagar_via_whatsapp) ? 'O pagamento da recarga é feito com a nossa equipe pelo WhatsApp. Preencha os dados e clique em "Pagar via WhatsApp".' : 'Gere o pagamento para ver o QR Code.' ?></div>
                                 <div id="qc_pix_qr" class="mt-2" style="display:none;">
                                     <div class="d-flex justify-content-center" id="qc_pix_img_wrap" style="display:none;">
                                         <img id="qc_pix_img" alt="QR Code Pix" style="max-width: 220px; width: 100%; height: auto; border-radius: 10px; border: 1px solid rgba(11,31,58,0.14); background: #fff; padding: 10px;" />
@@ -170,7 +170,11 @@ ob_start();
                             <div class="alert alert-danger mt-3" id="qc_error" style="display:none;"></div>
 
                             <div class="d-flex gap-2 mt-3">
+<?php if (!empty($pagar_via_whatsapp)): ?>
+                                <button type="button" class="btn btn-success" id="qc_btn_pagar"><i class="fab fa-whatsapp me-1"></i>Pagar via WhatsApp</button>
+<?php else: ?>
                                 <button type="button" class="btn btn-primary" id="qc_btn_pagar">Finalizar pagamento</button>
+<?php endif; ?>
                                 <a class="btn btn-outline-secondary" href="/">Voltar</a>
                             </div>
                         </div>
@@ -219,6 +223,8 @@ ob_start();
     const STRIPE_ENABLED = <?= json_encode((bool) ($stripe_enabled ?? false)) ?>;
     const STRIPE_PUBLISHABLE_KEY = <?= json_encode((string) ($stripe_publishable_key ?? '')) ?>;
     const IS_LOGGED = <?= json_encode($isLogged) ?>;
+    const PAGAR_VIA_WHATSAPP = <?= json_encode(!empty($pagar_via_whatsapp)) ?>;
+    const WHATSAPP_PAGAMENTO = <?= json_encode((string) ($whatsapp_pagamento_numero ?? '')) ?>;
 
     let metodo = 'pix';
     let stripe = null;
@@ -458,6 +464,25 @@ ob_start();
             if(!validateCpfCnpj(docDigits)){ setError('CPF/CNPJ inválido'); return; }
         }
         if(metodo==='card'){ if(!ensureStripe()) return; }
+
+        // Pagamentos do cliente via WhatsApp: PIX (Câmbio Real) não é gerado aqui.
+        if (PAGAR_VIA_WHATSAPP && metodo === 'pix') {
+            const turboWa = !!document.getElementById('qc_turbo')?.checked;
+            const brlWa = (valor * USD_BRL_RATE).toFixed(2).replace('.', ',');
+            const linhasWa = [
+                'Olá! Quero fazer uma recarga no Clube Braziliana.',
+                '',
+                'Nome: ' + (nome + ' ' + sobrenome).trim(),
+                'E-mail: ' + email,
+                'Valor: $' + valor.toFixed(2) + ' (aprox. R$ ' + brlWa + ')',
+                'Clube Turbo: ' + (turboWa ? 'sim' : 'não'),
+                'Forma de pagamento: PIX'
+            ];
+            const urlWa = 'https://wa.me/' + String(WHATSAPP_PAGAMENTO || '').replace(/\D+/g, '') + '?text=' + encodeURIComponent(linhasWa.join('\n'));
+            const w = window.open(urlWa, '_blank', 'noopener');
+            if (!w) { window.location.href = urlWa; }
+            return;
+        }
 
         const payload = { email, nome, sobrenome, telefone_ddi, telefone_numero, data_nascimento, pais, documento, senha, aceitou_termos, metodo, valor_usd: valor, usd_brl_rate: USD_BRL_RATE, turbo: !!document.getElementById('qc_turbo')?.checked };
         const r = await fetch('/clube/recarga/criar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });

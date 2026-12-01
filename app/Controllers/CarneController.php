@@ -37,6 +37,11 @@ class CarneController extends Controller {
             $this->redirect('/minha-conta');
         }
 
+        // Pagamentos via WhatsApp: a página do carnê mostra o botão no lugar do PIX/boleto.
+        if ($this->bloqueadoPagamentoViaWhatsapp()) {
+            $this->redirect('/meu-carne/' . (int) $carne['id']);
+        }
+
         $primeiraParcela = !empty($carne['parcelas']) ? $carne['parcelas'][0] : null;
         require __DIR__ . '/../Views/carne/conclusao.php';
     }
@@ -72,6 +77,15 @@ class CarneController extends Controller {
     }
 
     /**
+     * Pagamentos do cliente via WhatsApp (Configurações > Pagamentos): o cliente não gera
+     * mais cobrança no Câmbio Real pela própria conta. A página do carnê mostra o botão
+     * "Pagar via WhatsApp"; estas ações recusam a geração.
+     */
+    private function bloqueadoPagamentoViaWhatsapp(): bool {
+        return \App\Services\PagamentoWhatsappService::ativo();
+    }
+
+    /**
      * Solicitar segunda via de boleto
      */
     public function segundaVia(Request $request, $parcelaId) {
@@ -79,6 +93,14 @@ class CarneController extends Controller {
 
         if (empty($_SESSION['usuario_id'])) {
             $this->redirect('/login');
+            return;
+        }
+
+        if ($this->bloqueadoPagamentoViaWhatsapp()) {
+            $parcelaWa = $this->carneModel->getParcela($parcelaId);
+            $_SESSION['message'] = \App\Services\PagamentoWhatsappService::mensagemBloqueio();
+            $_SESSION['message_type'] = 'warning';
+            $this->redirect($parcelaWa ? '/meu-carne/' . (int) $parcelaWa['carne_id'] : '/meus-carnes');
             return;
         }
 
@@ -139,6 +161,11 @@ class CarneController extends Controller {
     public function antecipar(Request $request, $parcelaId) {
         if (empty($_SESSION['usuario_id'])) {
             $this->json(['success' => false, 'message' => 'Não autenticado'], 401);
+            return;
+        }
+
+        if ($this->bloqueadoPagamentoViaWhatsapp()) {
+            $this->json(['success' => false, 'message' => \App\Services\PagamentoWhatsappService::mensagemBloqueio(), 'pagar_via_whatsapp' => true], 422);
             return;
         }
 
@@ -212,6 +239,10 @@ class CarneController extends Controller {
     public function regerarPix(Request $request, $parcelaId) {
         if (empty($_SESSION['usuario_id'])) {
             $this->json(['success' => false, 'message' => 'Não autenticado'], 401);
+        }
+
+        if ($this->bloqueadoPagamentoViaWhatsapp()) {
+            $this->json(['success' => false, 'message' => \App\Services\PagamentoWhatsappService::mensagemBloqueio(), 'pagar_via_whatsapp' => true], 422);
         }
 
         $parcela = $this->carneModel->getParcela($parcelaId);
