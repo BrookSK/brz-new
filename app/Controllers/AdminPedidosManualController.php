@@ -2674,7 +2674,7 @@ function solicitarPagdev() {
             btn.innerHTML = '<i class="fas fa-clock me-1"></i>Aguardando...';
             btn.classList.remove('btn-warning');
             btn.classList.add('btn-info');
-            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half me-1"></i>Aguardando autorização...</span>';
+            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half me-1"></i>Aguardando autorização...</span>' + (typeof avisoEmailDesconto === 'function' ? avisoEmailDesconto(data) : '');
 
             iniciarPollingPagdev();
         })
@@ -2756,6 +2756,14 @@ function habilitarDescontoRow(tr) {
     }
 }
 
+// Aviso quando o e-mail aos autorizadores não saiu (a solicitação ainda pode ser aprovada no painel).
+function avisoEmailDesconto(data) {
+    if (!data || data.email_enviado !== false) return '';
+    return '<div class="small text-danger mt-1"><i class="fas fa-envelope"></i> E-mail aos autorizadores não foi enviado'
+        + (data.email_aviso ? ': ' + escapeHtml(String(data.email_aviso)) : '')
+        + '. Peça a aprovação em <a href="/admin/configuracoes/desconto/painel" target="_blank">Autorizações Desconto</a>.</div>';
+}
+
 function solicitarDesconto(btn) {
     const tr = btn.closest('tr');
     if (!tr) return;
@@ -2806,7 +2814,7 @@ function solicitarDesconto(btn) {
             btn.innerHTML = '<i class="fas fa-clock"></i> Aguardando...';
             btn.classList.remove('btn-outline-warning');
             btn.classList.add('btn-outline-info');
-            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half"></i> Aguardando autorização...</span>';
+            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half"></i> Aguardando autorização...</span>' + avisoEmailDesconto(data);
 
             if (valorInp) valorInp.disabled = true;
             if (tipoInp) tipoInp.disabled = true;
@@ -2927,7 +2935,7 @@ function solicitarDescontoGlobal() {
             btn.innerHTML = '<i class="fas fa-clock"></i> Aguardando...';
             btn.classList.remove('btn-outline-warning');
             btn.classList.add('btn-outline-info');
-            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half"></i> Aguardando autorização...</span>';
+            if (statusEl) statusEl.innerHTML = '<span class="text-warning"><i class="fas fa-hourglass-half"></i> Aguardando autorização...</span>' + avisoEmailDesconto(data);
 
             if (valorInp) valorInp.disabled = true;
             if (tipoInp) tipoInp.disabled = true;

@@ -128,9 +128,15 @@ class AdminDescontoAutorizacaoController
             $st->execute([$token, $vendedorId, $vendedorNome, $produtoId, $produtoNome, $descontoTipo, $descontoValor, $precoOriginal, $precoFinal, $moeda]);
 
             // Enviar email para autorizadores
-            $this->enviarEmailSolicitacao($token, $vendedorNome, $produtoNome, $descontoTipo, $descontoValor, $precoOriginal, $precoFinal, $moeda);
+            $envio = $this->enviarEmailSolicitacao($token, $vendedorNome, $produtoNome, $descontoTipo, $descontoValor, $precoOriginal, $precoFinal, $moeda);
 
-            echo json_encode(['ok' => true, 'token' => $token, 'preco_final' => $precoFinal]);
+            echo json_encode([
+                'ok' => true,
+                'token' => $token,
+                'preco_final' => $precoFinal,
+                'email_enviado' => ((int) ($envio['enviados'] ?? 0)) > 0,
+                'email_aviso' => empty($envio['erros']) ? null : implode(' | ', $envio['erros']),
+            ]);
         } catch (\Exception $e) {
             echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
         }
@@ -342,10 +348,44 @@ class AdminDescontoAutorizacaoController
         exit;
     }
 
-    private function enviarEmailSolicitacao(string $token, string $vendedor, string $produto, string $tipo, float $valor, float $original, float $final, string $moeda): void
+    /**
+     * Envia para cada autorizador e devolve o resultado (antes era silencioso: sem e-mails
+     * configurados ou com SMTP falhando, a solicitação ficava "aguardando" sem ninguém saber).
+     * Um destinatário com erro não impede os outros.
+     *
+     * @return array{enviados:int, total:int, erros:string[]}
+     */
+    private function enviarParaAutorizadores(string $subject, string $html, string $dedupePrefixo): array
     {
+        $res = ['enviados' => 0, 'total' => 0, 'erros' => []];
         $emails = $this->getEmailsAutorizadores();
-        if (empty($emails)) return;
+        $res['total'] = count($emails);
+        if (empty($emails)) {
+            $res['erros'][] = 'Nenhum e-mail autorizador configurado (Autorizações Desconto > Configurar emails).';
+            error_log('[DESCONTO] Nenhum e-mail autorizador configurado; solicitação ' . $dedupePrefixo . ' sem aviso por e-mail.');
+            return $res;
+        }
+
+        $emailService = new \App\Services\EmailService();
+        foreach ($emails as $to) {
+            try {
+                if ($emailService->send($to, $subject, $html, $dedupePrefixo . ':' . strtolower($to))) {
+                    $res['enviados']++;
+                } else {
+                    $res['erros'][] = $to . ': ' . ($emailService->getUltimoErro() ?? 'não enviado');
+                }
+            } catch (\Throwable $e) {
+                $res['erros'][] = $to . ': ' . $e->getMessage();
+            }
+        }
+        if (!empty($res['erros'])) {
+            error_log('[DESCONTO] Falha no envio (' . $dedupePrefixo . '): ' . implode(' | ', $res['erros']));
+        }
+        return $res;
+    }
+
+    private function enviarEmailSolicitacao(string $token, string $vendedor, string $produto, string $tipo, float $valor, float $original, float $final, string $moeda): array
+    {
 
         try {
             $baseUrl = rtrim((string) ($_SERVER['REQUEST_SCHEME'] ?? 'https') . '://' . ($_SERVER['HTTP_HOST'] ?? ''), '/');
@@ -373,12 +413,10 @@ class AdminDescontoAutorizacaoController
                 <p style="color:#666;font-size:12px;">' . __('admin.discount_auth.or_access_panel', 'Ou acesse o painel:') . ' <a href="' . htmlspecialchars($urlPainel) . '">' . htmlspecialchars($urlPainel) . '</a></p>
             </div>';
 
-            $emailService = new \App\Services\EmailService();
-            foreach ($emails as $to) {
-                $emailService->send($to, $subject, $html, 'desconto:' . $token . ':' . strtolower($to));
-            }
-        } catch (\Exception $e) {
+            return $this->enviarParaAutorizadores($subject, $html, 'desconto:' . $token);
+        } catch (\Throwable $e) {
             error_log('[DESCONTO] Falha ao enviar email: ' . $e->getMessage());
+            return ['enviados' => 0, 'total' => 0, 'erros' => [$e->getMessage()]];
         }
     }
 
@@ -595,9 +633,14 @@ class AdminDescontoAutorizacaoController
             $st->execute([$token, $vendedorId, $vendedorNome, $clienteNome, $valorTotal, $valorTotal, $moeda]);
 
             // Enviar email para autorizadores
-            $this->enviarEmailSolicitacaoPagdev($token, $vendedorNome, $clienteNome, $valorTotal, $moeda);
+            $envio = $this->enviarEmailSolicitacaoPagdev($token, $vendedorNome, $clienteNome, $valorTotal, $moeda);
 
-            echo json_encode(['ok' => true, 'token' => $token]);
+            echo json_encode([
+                'ok' => true,
+                'token' => $token,
+                'email_enviado' => ((int) ($envio['enviados'] ?? 0)) > 0,
+                'email_aviso' => empty($envio['erros']) ? null : implode(' | ', $envio['erros']),
+            ]);
         } catch (\Exception $e) {
             echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
         }
@@ -642,11 +685,8 @@ class AdminDescontoAutorizacaoController
         exit;
     }
 
-    private function enviarEmailSolicitacaoPagdev(string $token, string $vendedor, string $clienteNome, float $valorTotal, string $moeda): void
+    private function enviarEmailSolicitacaoPagdev(string $token, string $vendedor, string $clienteNome, float $valorTotal, string $moeda): array
     {
-        $emails = $this->getEmailsAutorizadores();
-        if (empty($emails)) return;
-
         try {
             $baseUrl = rtrim((string) ($_SERVER['REQUEST_SCHEME'] ?? 'https') . '://' . ($_SERVER['HTTP_HOST'] ?? ''), '/');
             $urlAprovar = $baseUrl . '/admin/configuracoes/desconto/email-autorizar?token=' . urlencode($token) . '&acao=aprovar';
@@ -672,12 +712,10 @@ class AdminDescontoAutorizacaoController
                 <p style="color:#666;font-size:12px;">' . __('admin.discount_auth.or_access_panel', 'Ou acesse o painel:') . ' <a href="' . htmlspecialchars($urlPainel) . '">' . htmlspecialchars($urlPainel) . '</a></p>
             </div>';
 
-            $emailService = new \App\Services\EmailService();
-            foreach ($emails as $to) {
-                $emailService->send($to, $subject, $html, 'pagdev:' . $token . ':' . strtolower($to));
-            }
-        } catch (\Exception $e) {
+            return $this->enviarParaAutorizadores($subject, $html, 'pagdev:' . $token);
+        } catch (\Throwable $e) {
             error_log('[PAGDEV] Falha ao enviar email: ' . $e->getMessage());
+            return ['enviados' => 0, 'total' => 0, 'erros' => [$e->getMessage()]];
         }
     }
 }

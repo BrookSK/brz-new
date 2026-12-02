@@ -383,13 +383,27 @@ class EmailService {
             ]);
             return true;
         } catch (\Exception $e) {
+            // Duplicata é o caso esperado; qualquer outro erro do banco precisa aparecer no log.
+            $msg = $e->getMessage();
+            if (stripos($msg, 'Duplicate') === false && strpos($msg, '1062') === false) {
+                error_log('[EMAIL] Falha ao gravar email_event_log (' . $dedupeKey . '): ' . $msg);
+            }
             return false;
         }
     }
 
+    /** Motivo do último send() que não enviou (diagnóstico para quem chamou). */
+    private ?string $ultimoErro = null;
+
+    public function getUltimoErro(): ?string {
+        return $this->ultimoErro;
+    }
+
     public function send(string $to, string $subject, string $html, string $dedupeKey = '', array $meta = []): bool {
+        $this->ultimoErro = null;
         $to = trim($to);
         if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            $this->ultimoErro = 'E-mail de destino inválido';
             return false;
         }
 
@@ -398,6 +412,7 @@ class EmailService {
 
         $enabled = strtolower(trim((string) ($cfg['enabled'] ?? '1')));
         if ($enabled === '0' || $enabled === 'false') {
+            $this->ultimoErro = 'Envio de e-mails desativado nas configurações';
             return false;
         }
 
@@ -421,7 +436,8 @@ class EmailService {
         if ($dedupeKey !== '') {
             $ok = $this->reserveDedupeKey($pdo, $dedupeKey, $meta);
             if (!$ok) {
-                // Bloqueado por deduplicação (já enviado antes). NÃO enviou agora.
+                // Bloqueado por deduplicação (já enviado antes) ou falha ao gravar o log. NÃO enviou agora.
+                $this->ultimoErro = 'Não registrado no log de e-mails (já enviado antes ou falha ao gravar em email_event_log)';
                 return false;
             }
             $reserved = true;
@@ -448,6 +464,7 @@ class EmailService {
             }
             return true;
         } catch (\Throwable $e) {
+            $this->ultimoErro = $e->getMessage();
             if ($reserved) {
                 $this->releaseDedupeKey($pdo, $dedupeKey);
             }

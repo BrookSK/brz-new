@@ -2535,6 +2535,8 @@ class AdminEtiquetasWpController extends Controller
 
         $params = [];
         if ($request->getParam('without_bill')) $params['without_bill'] = '1';
+        // Quantidade (o WordPress aceita até 200; padrão 50). Usado pela busca de tracking.
+        if ($request->getParam('per_page')) $params['per_page'] = max(1, min(200, (int) $request->getParam('per_page')));
 
         $resp = $this->wp->listContainers($params);
         $this->json($resp);
