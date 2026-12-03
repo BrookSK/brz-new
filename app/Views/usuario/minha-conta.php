@@ -207,9 +207,9 @@
                         if ($suiteEndWa !== '') $linhasEndWa[] = 'Suite: ' . $suiteEndWa;
                         $urlEndWa = \App\Services\PagamentoWhatsappService::urlAtendimento(implode("\n", $linhasEndWa));
                         ?>
-                        <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint_whatsapp', 'Para comprar em lojas americanas, fale com a nossa equipe pelo WhatsApp para receber o seu endereço de entrega. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
+                        <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint_whatsapp', 'Para comprar em lojas americanas, chame a nossa equipe no WhatsApp para receber o seu endereço de entrega. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
                         <a href="<?= htmlspecialchars($urlEndWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-success w-100" style="max-width: 420px;">
-                            <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Falar no WhatsApp para saber meu endereço de entrega') ?>
+                            <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Chamar no WhatsApp para saber meu endereço de entrega') ?>
                         </a>
                     </div>
                 </div>
