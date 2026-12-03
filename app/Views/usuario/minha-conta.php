@@ -196,35 +196,21 @@
                 </div>
                 <div class="collapse show" id="collapseEnderecoRed">
                     <div class="card-body">
-                        <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint', 'Use este endereço ao comprar em lojas americanas. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
-                        <table class="table table-sm table-borderless mb-0">
-                            <tbody>
-                                <tr>
-                                    <td class="text-muted" style="width:130px;"><?= __('user.address_1', 'Endereço 1') ?></td>
-                                    <td class="fw-bold">1227 W Broad St</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><?= __('user.address_2', 'Endereço 2') ?></td>
-                                    <td class="fw-bold">Suite: <?= htmlspecialchars((string) ($usuario['suite'] ?? '-')) ?></td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><?= __('user.city', 'Cidade') ?></td>
-                                    <td class="fw-bold">Saint Pauls</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><?= __('user.state', 'Estado') ?></td>
-                                    <td class="fw-bold">NC</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><?= __('user.zip', 'CEP') ?></td>
-                                    <td class="fw-bold">28384</td>
-                                </tr>
-                                <tr>
-                                    <td class="text-muted"><?= __('user.country', 'País') ?></td>
-                                    <td class="fw-bold"><?= __('user.country_usa', 'Estados Unidos da América (EUA)') ?></td>
-                                </tr>
-                            </tbody>
-                        </table>
+                        <?php
+                        // O endereço do armazém não é mais exibido: o cliente pede pelo WhatsApp.
+                        $nomeEndWa = trim((string) ($usuario['nome'] ?? ($usuario['name'] ?? '')));
+                        $emailEndWa = trim((string) ($usuario['email'] ?? ''));
+                        $suiteEndWa = trim((string) ($usuario['suite'] ?? ''));
+                        $linhasEndWa = ['Olá! Gostaria de saber o meu endereço de entrega (redirecionamento) para comprar em lojas americanas.', ''];
+                        if ($nomeEndWa !== '') $linhasEndWa[] = 'Nome: ' . $nomeEndWa;
+                        if ($emailEndWa !== '') $linhasEndWa[] = 'E-mail: ' . $emailEndWa;
+                        if ($suiteEndWa !== '') $linhasEndWa[] = 'Suite: ' . $suiteEndWa;
+                        $urlEndWa = \App\Services\PagamentoWhatsappService::urlAtendimento(implode("\n", $linhasEndWa));
+                        ?>
+                        <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint_whatsapp', 'Para comprar em lojas americanas, fale com a nossa equipe pelo WhatsApp para receber o seu endereço de entrega. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
+                        <a href="<?= htmlspecialchars($urlEndWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-success w-100" style="max-width: 420px;">
+                            <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Falar no WhatsApp para saber meu endereço de entrega') ?>
+                        </a>
                     </div>
                 </div>
             </div>

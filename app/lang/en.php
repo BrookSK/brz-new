@@ -1223,6 +1223,8 @@ return [
     'user.add_balance' => 'Add balance',
     'user.delivery_address_fwd' => 'Delivery Address (Forwarding)',
     'user.delivery_address_hint' => 'Use this address when buying from US stores. Your products will be received at our warehouse and shipped to Brazil.',
+    'user.delivery_address_hint_whatsapp' => 'To buy from US stores, contact our team on WhatsApp to get your delivery address. Your products will be received at our warehouse and shipped to Brazil.',
+    'user.delivery_address_whatsapp_btn' => 'Chat on WhatsApp to get my delivery address',
     'user.desapego.brand' => 'Letting Go',
     'user.desapego.accredited' => 'You are an accredited reseller',
     'user.address_1' => 'Address 1',

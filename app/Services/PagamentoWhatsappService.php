@@ -39,6 +39,22 @@ class PagamentoWhatsappService
         return self::$numeroCache;
     }
 
+    /** Número de atendimento geral (contato_whatsapp; padrão: número do Clube). */
+    public static function numeroAtendimento(): string
+    {
+        $v = preg_replace('/\D+/', '', (string) self::config('contato_whatsapp', ''));
+        if ($v === '') {
+            $v = \App\Controllers\ClubeController::CLUBE_WHATSAPP;
+        }
+        return (string) $v;
+    }
+
+    /** Link wa.me do atendimento geral com a mensagem pronta. */
+    public static function urlAtendimento(string $texto): string
+    {
+        return 'https://wa.me/' . self::numeroAtendimento() . '?text=' . rawurlencode($texto);
+    }
+
     /** Link wa.me com a mensagem pronta. */
     public static function url(string $texto): string
     {
