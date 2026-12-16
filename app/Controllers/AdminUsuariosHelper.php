@@ -417,6 +417,9 @@ class AdminUsuariosHelper {
             return $usuarioId;
             
         } catch (\Exception $e) {
+            if (stripos($e->getMessage(), 'Duplicate entry') !== false && stripos($e->getMessage(), 'email') !== false) {
+                throw new \Exception('Este e-mail já está cadastrado em outro usuário. Busque por ele na lista de usuários antes de usar aqui.');
+            }
             throw new \Exception(__('admin.users.create_error', 'Erro ao criar usuário:') . ' ' . $e->getMessage());
         }
     }
@@ -502,6 +505,9 @@ class AdminUsuariosHelper {
             return $stmt->rowCount() > 0;
             
         } catch (\Exception $e) {
+            if (stripos($e->getMessage(), 'Duplicate entry') !== false && stripos($e->getMessage(), 'email') !== false) {
+                throw new \Exception('Este e-mail já está cadastrado em outro usuário. Busque por ele na lista de usuários antes de usar aqui.');
+            }
             throw new \Exception(__('admin.users.update_error', 'Erro ao atualizar usuário:') . ' ' . $e->getMessage());
         }
     }

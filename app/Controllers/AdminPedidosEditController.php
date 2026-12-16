@@ -2183,7 +2183,13 @@ class AdminPedidosEditController extends Controller {
             } catch (\Throwable $e) {
             }
 
-            echo json_encode(['success' => true, 'message' => __('admin.orders_edit.updated_success', 'Pedido atualizado com sucesso')]);
+            $msgSucesso = __('admin.orders_edit.updated_success', 'Pedido atualizado com sucesso');
+            $avisoPago = AdminPedidosController::notificarPagamentoManual((int) $pedidoId, (string) $oldStatus, (string) $newStatus);
+            if ($avisoPago !== null && empty($avisoPago['email_enviado'])) {
+                $msgSucesso .= '. Atenção: o e-mail ao cliente não foi enviado (' . (string) ($avisoPago['email_erro'] ?? '') . ')';
+            }
+
+            echo json_encode(['success' => true, 'message' => $msgSucesso]);
         } catch (\Exception $e) {
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();

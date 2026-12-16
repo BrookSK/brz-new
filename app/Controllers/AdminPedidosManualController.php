@@ -3268,6 +3268,7 @@ JS;
             $_SESSION['pedido_manual_form_token_used'] = $_SESSION['pedido_manual_form_token_used'] ?? [];
             $_SESSION['pedido_manual_form_token_used'][$token] = (int) $pedidoId;
             unset($_SESSION['pedido_manual_form_token']);
+            $this->notificarNovoPedido((int) $pedidoId, $formaPagamento);
 
             // Se o pedido resultante está com status pago, inserir itens na lista_compras
             try {
@@ -3353,6 +3354,24 @@ JS;
         } catch (\Exception $e) {
             header('Location: /admin/pedidos/novo-manual?erro=' . urlencode($e->getMessage()));
             exit;
+        }
+    }
+
+    /**
+     * Envia ao cliente o aviso de "novo pedido", igual ao checkout do site.
+     * Carnê fica de fora: o CarneService já envia o e-mail próprio na criação.
+     */
+    private function notificarNovoPedido(int $pedidoId, string $formaPagamento): void {
+        if (strtolower(trim($formaPagamento)) === 'carne_braziliana') {
+            return;
+        }
+        try {
+            $r = (new \App\Services\NotificationService())->notificarEventoPedido('novo_pedido', $pedidoId);
+            if (empty($r['email_enviado'])) {
+                error_log('[PEDIDO_MANUAL] E-mail de novo pedido não enviado, pedido #' . $pedidoId . ': ' . (string) ($r['email_erro'] ?? ''));
+            }
+        } catch (\Throwable $e) {
+            error_log('[PEDIDO_MANUAL] Falha ao notificar pedido #' . $pedidoId . ': ' . $e->getMessage());
         }
     }
 
@@ -3529,6 +3548,7 @@ JS;
             $_SESSION['pedido_manual_form_token_used'] = $_SESSION['pedido_manual_form_token_used'] ?? [];
             $_SESSION['pedido_manual_form_token_used'][$token] = (int) $pedidoId;
             unset($_SESSION['pedido_manual_form_token']);
+            $this->notificarNovoPedido((int) $pedidoId, $formaPagamento);
             $this->json(['success' => true, 'pedido_id' => (int) $pedidoId]);
         } catch (\Exception $e) {
             $this->json(['success' => false, 'error' => $e->getMessage()]);

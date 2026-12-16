@@ -195,7 +195,8 @@ class Usuario extends Model {
         $hash = hash('sha256', $token);
 
         try {
-            $stDel = $this->connection->prepare('DELETE FROM password_resets WHERE usuario_id = ?');
+            // Só limpa os vencidos: pedir um novo link não pode invalidar o que já está no e-mail do cliente.
+            $stDel = $this->connection->prepare('DELETE FROM password_resets WHERE usuario_id = ? AND expires_at < NOW()');
             $stDel->execute([(int) $user['id']]);
         } catch (\Exception $e) {
         }
@@ -233,16 +234,11 @@ class Usuario extends Model {
         }
     }
 
-    private function consumeResetToken(string $token): void {
-        $token = trim((string) $token);
-        if ($token === '') {
-            return;
-        }
-
-        $hash = hash('sha256', $token);
+    /** Senha trocada: invalida todos os links de redefinição ainda abertos do usuário. */
+    private function consumeResetTokens(int $usuarioId): void {
         try {
-            $st = $this->connection->prepare('DELETE FROM password_resets WHERE token_hash = ?');
-            $st->execute([$hash]);
+            $st = $this->connection->prepare('DELETE FROM password_resets WHERE usuario_id = ?');
+            $st->execute([$usuarioId]);
         } catch (\Exception $e) {
         }
     }
@@ -259,7 +255,7 @@ class Usuario extends Model {
 
         $ok = (bool) $this->updatePassword((int) $uid, $newPassword);
         if ($ok) {
-            $this->consumeResetToken($token);
+            $this->consumeResetTokens((int) $uid);
         }
         return $ok;
     }

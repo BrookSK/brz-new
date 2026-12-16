@@ -204,7 +204,11 @@ class AuthController extends Controller {
             $this->smtpCmd($fp, 'RCPT TO:<' . $to . '>', [250, 251]);
             $this->smtpCmd($fp, 'DATA', [354]);
 
+            // Sem Date/Message-ID o Gmail pode descartar o e-mail mesmo com o SMTP aceitando (ver EmailService).
+            $fromDomain = substr((string) strrchr($fromEmail, '@'), 1) ?: 'brazilianashop.com.br';
             $headers = [];
+            $headers[] = 'Date: ' . date('r');
+            $headers[] = 'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $fromDomain . '>';
             $headers[] = 'From: ' . $this->encodeEmailHeaderName($fromName) . ' <' . $fromEmail . '>';
             $headers[] = 'To: <' . $to . '>';
             $headers[] = 'Subject: ' . $this->encodeEmailHeaderName($subject);
@@ -704,6 +708,7 @@ class AuthController extends Controller {
         try {
             $this->sendEmail($email, $subject, $html);
         } catch (\Exception $e) {
+            error_log('[EMAIL][RECADASTRO] Falha ao enviar: ' . $e->getMessage());
         }
 
         if (session_status() === PHP_SESSION_NONE) {
@@ -1182,6 +1187,7 @@ class AuthController extends Controller {
                     'Este link expira em 1 hora. Se você não solicitou isso, ignore este e-mail.'
                 );
 
+                $enviado = false;
                 try {
                     $emailSvc = new EmailService();
                     $tpl = $emailSvc->getTemplate('recuperar_senha');
@@ -1207,11 +1213,21 @@ class AuthController extends Controller {
                     $finalSubject = trim($subjectTpl) !== '' ? $subjectTpl : $subject;
                     $finalHtml = trim($htmlTpl) !== '' ? $htmlTpl : $html;
                     $dedupeKey = 'user_password_reset:' . strtolower($email) . ':' . $token;
-                    $emailSvc->send($email, $finalSubject, $finalHtml, $dedupeKey, [
+                    $enviado = $emailSvc->send($email, $finalSubject, $finalHtml, $dedupeKey, [
                         'evento' => 'recuperar_senha',
                     ]);
+                    if (!$enviado) {
+                        error_log('[EMAIL][RECUPERAR_SENHA] Não enviado: ' . (string) $emailSvc->getUltimoErro());
+                    }
                 } catch (\Exception $e) {
                     error_log('[EMAIL][RECUPERAR_SENHA] Falha ao enviar: ' . $e->getMessage());
+                }
+
+                if (!$enviado) {
+                    $_SESSION['message'] = 'Não conseguimos enviar o e-mail agora. Tente novamente em alguns minutos ou fale com o suporte.';
+                    $_SESSION['message_type'] = 'danger';
+                    $this->redirect('/recuperar-senha');
+                    return;
                 }
             }
 

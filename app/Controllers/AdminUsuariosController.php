@@ -854,6 +854,47 @@ class AdminUsuariosController extends Controller {
         exit;
     }
 
+    /** E-mail de boas-vindas para conta criada pela equipe, com link para o cliente definir a própria senha. */
+    private function enviarBoasVindas(int $usuarioId, string $nome, string $email): array {
+        $email = trim($email);
+        try {
+            $svc = new \App\Services\EmailService();
+            $tpl = $svc->getTemplate('novo_usuario');
+            $vars = [
+                'nome' => htmlspecialchars($nome, ENT_QUOTES, 'UTF-8'),
+                'email' => htmlspecialchars($email, ENT_QUOTES, 'UTF-8'),
+                'usuario_nome' => htmlspecialchars($nome, ENT_QUOTES, 'UTF-8'),
+                'usuario_email' => htmlspecialchars($email, ENT_QUOTES, 'UTF-8'),
+                'data_cadastro' => date('d/m/Y H:i'),
+            ];
+            $assunto = html_entity_decode($svc->renderTemplate((string) ($tpl['assunto'] ?? ''), $vars), ENT_QUOTES, 'UTF-8');
+            $html = $svc->renderTemplate((string) ($tpl['corpo_html'] ?? ''), $vars);
+            if (trim($assunto) === '') {
+                $assunto = 'Bem-vindo(a) à Braziliana';
+            }
+            if (trim($html) === '') {
+                $html = '<p>Olá ' . $vars['nome'] . ',</p><p>Sua conta na Braziliana foi criada com o e-mail <strong>' . $vars['email'] . '</strong>.</p>';
+            }
+
+            $link = 'https://brazilianashop.com.br/recuperar-senha?email=' . rawurlencode($email);
+            $acesso = '<p style="text-align:center;font-family:Arial,sans-serif;font-size:14px;color:#333;">Para definir sua senha e acessar sua conta, '
+                . '<a href="' . htmlspecialchars($link, ENT_QUOTES, 'UTF-8') . '">clique aqui</a>.</p>';
+            $html = stripos($html, '</body>') !== false ? str_ireplace('</body>', $acesso . '</body>', $html) : $html . $acesso;
+
+            $ok = $svc->send($email, $assunto, $html, 'user_welcome:' . $usuarioId, ['evento' => 'novo_usuario', 'usuario_id' => $usuarioId]);
+            $erro = (string) $svc->getUltimoErro();
+        } catch (\Throwable $e) {
+            $ok = false;
+            $erro = $e->getMessage();
+        }
+
+        if (!$ok) {
+            error_log('[ADMIN_CRIAR_USUARIO] E-mail de boas-vindas não enviado, usuário #' . $usuarioId . ': ' . $erro);
+            return ['ok' => false, 'msg' => 'Usuário criado, mas o e-mail de boas-vindas não foi enviado: ' . $erro];
+        }
+        return ['ok' => true, 'msg' => 'E-mail de boas-vindas enviado para ' . $email];
+    }
+
     public function salvar(Request $request) {
         $auth = new AuthService();
         $auth->requerPerfis(['admin', 'suporte', 'vendedor']);
@@ -1032,6 +1073,13 @@ class AdminUsuariosController extends Controller {
                 error_log('[ADMIN_CRIAR_USUARIO] Erro ao criar redirecionador: ' . $e->getMessage());
             }
 
+            if (strtolower(trim((string) ($dados['perfil'] ?? 'cliente'))) === 'cliente') {
+                if (session_status() === PHP_SESSION_NONE) {
+                    @session_start();
+                }
+                $_SESSION['admin_email_aviso'] = $this->enviarBoasVindas((int) $novoId, (string) ($dados['nome'] ?? ''), (string) ($dados['email'] ?? ''));
+            }
+
             header('Location: /admin/usuarios/detalhes/' . (int)$novoId . '?success=1');
             exit;
         } catch (\Exception $e) {
@@ -1146,7 +1194,13 @@ class AdminUsuariosController extends Controller {
         // Renderizar menu lateral usando o partial
         renderAdminSidebar('usuarios');
 
-        echo '<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+        echo '<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">';
+        if (!empty($_SESSION['admin_email_aviso']) && is_array($_SESSION['admin_email_aviso'])) {
+            $avisoEmail = $_SESSION['admin_email_aviso'];
+            unset($_SESSION['admin_email_aviso']);
+            echo '<div class="alert alert-' . (!empty($avisoEmail['ok']) ? 'success' : 'warning') . ' mt-3">' . htmlspecialchars((string) ($avisoEmail['msg'] ?? ''), ENT_QUOTES, 'UTF-8') . '</div>';
+        }
+        echo '
                 <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
                     <h1 class="page-title">' . htmlspecialchars($usuario['nome']) . '</h1>
                     <a href="/admin/usuarios" class="btn btn-secondary"><i class="fas fa-arrow-left"></i> ' . __('admin.users.back', 'Voltar') . '</a>

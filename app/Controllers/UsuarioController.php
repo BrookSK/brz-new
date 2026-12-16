@@ -807,15 +807,26 @@ class UsuarioController extends Controller {
                     }
                     
                     // Atualizar senha se fornecida
-                    if (!empty($dados['senha_atual']) && !empty($dados['senha_nova'])) {
-                        if ($dados['senha_nova'] === $dados['senha_confirmacao']) {
-                            $this->usuarioModel->updatePassword($usuarioId, $dados['senha_nova']);
-                        } else {
-                            $_SESSION['message'] = 'As senhas não conferem!';
+                    $senhaNova = (string) ($dados['senha_nova'] ?? '');
+                    if ($senhaNova !== '') {
+                        $senhaAtual = (string) ($dados['senha_atual'] ?? '');
+                        $erroSenha = '';
+                        if ($senhaAtual === '') {
+                            $erroSenha = 'Para trocar a senha, informe também a senha atual.';
+                        } elseif (strlen($senhaNova) < 6) {
+                            $erroSenha = 'A nova senha deve ter pelo menos 6 caracteres.';
+                        } elseif ($senhaNova !== (string) ($dados['senha_confirmacao'] ?? '')) {
+                            $erroSenha = 'As senhas não conferem!';
+                        } elseif (!$this->usuarioModel->authenticate((string) ($usuarioAtual['email'] ?? ''), $senhaAtual)) {
+                            $erroSenha = 'Senha atual incorreta. Se não lembra, saia da conta e use "Esqueci minha senha".';
+                        }
+                        if ($erroSenha !== '') {
+                            $_SESSION['message'] = $erroSenha . ' Nenhuma alteração foi salva.';
                             $_SESSION['message_type'] = 'danger';
                             $this->redirect('/meus-dados');
                             return;
                         }
+                        $this->usuarioModel->updatePassword($usuarioId, $senhaNova);
                     }
                     
                     // Atualizar dados do usuário

@@ -3605,7 +3605,8 @@ HTML;
                     }
                     if (data.success) {
                         setSelecao({});
-                        sessionStorage.setItem("brz_pedidos_flash", bulkI18n.statusUpdated.replace("{count}", data.affected));
+                        sessionStorage.setItem("brz_pedidos_flash", bulkI18n.statusUpdated.replace("{count}", data.affected)
+                            + ((data.emails_falha && data.emails_falha.length) ? " E-mail ao cliente não enviado nos pedidos: #" + data.emails_falha.join(", #") : ""));
                         location.reload();
                     } else {
                         alert(bulkI18n.errorPrefix + ": " + (data.error || bulkI18n.unknownError));
@@ -3805,7 +3806,13 @@ HTML;
         // Renderizar menu lateral usando o partial
         renderAdminSidebar('pedidos');
         
-        echo '<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">
+        echo '<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">';
+        if (!empty($_SESSION['admin_email_aviso']) && is_array($_SESSION['admin_email_aviso'])) {
+            $avisoEmail = $_SESSION['admin_email_aviso'];
+            unset($_SESSION['admin_email_aviso']);
+            echo '<div class="alert alert-' . (!empty($avisoEmail['ok']) ? 'success' : 'warning') . ' mt-3">' . htmlspecialchars((string) ($avisoEmail['msg'] ?? ''), ENT_QUOTES, 'UTF-8') . '</div>';
+        }
+        echo '
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
                 <h1 class="page-title">' . __('admin.order_details.title', 'Detalhes do Pedido') . ' #' . $pedido['codigo_pedido'] . '</h1>
                 <div class="d-flex flex-wrap gap-1">
@@ -6800,6 +6807,37 @@ LINKSCRIPT;
             && $idxAtual >= $idxEtiqueta && $idxNovo < $idxAtual;
     }
 
+    /**
+     * Avisa o cliente quando a equipe marca o pedido como pago manualmente (o mesmo aviso que o
+     * gateway dispara no pagamento automático). Só notifica na passagem de "não pago" para "pago":
+     * voltar um pedido já adiantado para Pago não avisa o cliente de novo.
+     *
+     * @return array|null Resultado do NotificationService, ou null quando não há o que notificar.
+     */
+    public static function notificarPagamentoManual(int $pedidoId, string $statusAnterior, string $novoStatus): ?array {
+        $pagos = ['pago', 'paid', 'approved', 'aprovado', 'concluido', 'concluído', 'confirmed', 'received', 'succeeded', 'success'];
+        if ($pedidoId <= 0 || !in_array(strtolower(trim($novoStatus)), $pagos, true)) {
+            return null;
+        }
+
+        $anterior = self::normalizarStatusProgressao($statusAnterior);
+        $progressao = self::getStatusProgressao();
+        $pagoEmDiante = array_slice($progressao, (int) array_search('pago', $progressao, true));
+        if (in_array($anterior, array_merge($pagos, $pagoEmDiante, ['consolidado', 'invoice_contestado', 'remessa_gerada']), true)) {
+            return null;
+        }
+
+        try {
+            $r = (new \App\Services\NotificationService())->notificarEventoPedido('pagamento_aprovado', $pedidoId);
+        } catch (\Throwable $e) {
+            $r = ['email_enviado' => false, 'email_erro' => $e->getMessage()];
+        }
+        if (empty($r['email_enviado'])) {
+            error_log('[PEDIDO_PAGO_MANUAL] E-mail não enviado, pedido #' . $pedidoId . ': ' . (string) ($r['email_erro'] ?? ''));
+        }
+        return $r;
+    }
+
     public static function getStatusProgressao(): array {
         return [
             'pendente',
@@ -8495,6 +8533,17 @@ HTML;
                 }
             }
             
+            // Avisar o cliente que o pagamento foi confirmado e mostrar o resultado para a equipe.
+            $avisoPago = self::notificarPagamentoManual((int) $id, (string) $statusAnterior, (string) $novoStatus);
+            if ($avisoPago !== null) {
+                if (session_status() === PHP_SESSION_NONE) {
+                    @session_start();
+                }
+                $_SESSION['admin_email_aviso'] = !empty($avisoPago['email_enviado'])
+                    ? ['ok' => true, 'msg' => 'E-mail de pagamento aprovado enviado para ' . (string) ($avisoPago['email_destino'] ?? '')]
+                    : ['ok' => false, 'msg' => 'O status foi salvo, mas o e-mail ao cliente não foi enviado: ' . (string) ($avisoPago['email_erro'] ?? '')];
+            }
+
             header('Location: /admin/pedidos/detalhes/' . $id . '?success=1');
             exit;
             
@@ -8792,7 +8841,16 @@ HTML;
                 }
             }
 
-            echo json_encode(['success' => true, 'affected' => $affected, 'total' => count($ids)]);
+            // Avisar cada cliente cujo pedido passou a pago.
+            $emailsFalha = [];
+            foreach ($ids as $pid) {
+                $avisoPago = self::notificarPagamentoManual((int) $pid, (string) ($statusAnteriores[(int) $pid] ?? ''), $novoStatus);
+                if ($avisoPago !== null && empty($avisoPago['email_enviado'])) {
+                    $emailsFalha[] = (int) $pid;
+                }
+            }
+
+            echo json_encode(['success' => true, 'affected' => $affected, 'total' => count($ids), 'emails_falha' => $emailsFalha]);
         } catch (\Exception $e) {
             echo json_encode(['success' => false, 'error' => $e->getMessage()]);
         }
