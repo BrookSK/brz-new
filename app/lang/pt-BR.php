@@ -612,7 +612,7 @@ return [
     'user.delivery_address_zip' => 'CEP (ZIP Code)',
     'user.delivery_address_country' => 'País',
     'user.delivery_address_country_value' => 'Estados Unidos',
-    'user.delivery_address_name_hint' => 'Importante: no campo de nome, coloque o seu nome seguido do número da sua suíte, exatamente como abaixo. É assim que identificamos o seu pacote.',
+    'user.delivery_address_name_hint' => 'Importante: no campo de nome, coloque o seu nome seguido de "- Suite" e o número da sua suíte, exatamente como abaixo (ex.: João Silva - Suite 1234). É assim que identificamos o seu pacote. Já a "Suite 106" do Endereço 2 é a sala do nosso armazém e também precisa estar no endereço.',
     'user.delivery_address_copy' => 'Copiar',
     'user.delivery_address_hours_label' => 'Recebimento:',
     'user.delivery_address_hours' => 'horário comercial, de segunda a sexta.',
