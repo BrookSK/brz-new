@@ -1231,7 +1231,7 @@ return [
     'user.delivery_address_zip' => 'ZIP Code',
     'user.delivery_address_country' => 'Country',
     'user.delivery_address_country_value' => 'United States',
-    'user.delivery_address_name_hint' => 'Important: in the name field, enter your name followed by "- Suite" and your suite number, exactly as shown below (e.g., John Smith - Suite 1234). This is how we identify your package. The "Suite 106" in Address 2 is our warehouse unit and must also be included in the address.',
+    'user.delivery_address_name_hint' => 'Important: in the name field, enter your name followed by a dash and your suite number, exactly as shown below (e.g., John Smith - 1234). This is how we identify your package. The "Suite 106" in Address 2 is our warehouse unit and must also be included in the address.',
     'user.delivery_address_copy' => 'Copy',
     'user.delivery_address_hours_label' => 'Receiving hours:',
     'user.delivery_address_hours' => 'business hours, Monday to Friday.',
