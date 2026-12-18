@@ -6625,7 +6625,7 @@ return [
     'contact.title' => 'Entre em Contato',
     'contact.subtitle' => 'Estamos aqui para ajudar. Fale conosco!',
     'contact.address' => 'Endereço',
-    'contact.address_value' => 'Estados Unidos - Carolina do Norte',
+    'contact.address_value' => 'Estados Unidos - Groveland, Flórida',
     'contact.support' => 'Suporte:',
     'contact.sales' => 'Vendas:',
     'contact.business_email' => 'E-mail comercial',
