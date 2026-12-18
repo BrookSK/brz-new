@@ -197,20 +197,91 @@
                 <div class="collapse show" id="collapseEnderecoRed">
                     <div class="card-body">
                         <?php
-                        // O endereço do armazém não é mais exibido: o cliente pede pelo WhatsApp.
-                        $nomeEndWa = trim((string) ($usuario['nome'] ?? ($usuario['name'] ?? '')));
-                        $emailEndWa = trim((string) ($usuario['email'] ?? ''));
-                        $suiteEndWa = trim((string) ($usuario['suite'] ?? ''));
-                        $linhasEndWa = ['Olá! Gostaria de saber o meu endereço de entrega (redirecionamento) para comprar em lojas americanas.', ''];
-                        if ($nomeEndWa !== '') $linhasEndWa[] = 'Nome: ' . $nomeEndWa;
-                        if ($emailEndWa !== '') $linhasEndWa[] = 'E-mail: ' . $emailEndWa;
-                        if ($suiteEndWa !== '') $linhasEndWa[] = 'Suite: ' . $suiteEndWa;
-                        $urlEndWa = \App\Services\PagamentoWhatsappService::urlAtendimento(implode("\n", $linhasEndWa));
+                        // Endereço do armazém (redirecionamento). A "Suite 106" é a sala do prédio comercial
+                        // e faz parte do endereço. A suíte do cliente vai junto do nome, para identificar o pacote.
+                        $nomeEndRed = trim((string) ($usuario['nome'] ?? ($usuario['name'] ?? '')));
+                        $suiteEndRed = trim((string) ($usuario['suite'] ?? ($usuario['switch'] ?? '')));
                         ?>
-                        <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint_whatsapp', 'Para comprar em lojas americanas, chame a nossa equipe no WhatsApp para receber o seu endereço de entrega. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
-                        <a href="<?= htmlspecialchars($urlEndWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-success w-100" style="max-width: 420px;">
-                            <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Chamar no WhatsApp para saber meu endereço de entrega') ?>
-                        </a>
+                        <?php if ($suiteEndRed !== ''): ?>
+                            <?php
+                            $linhasEndRed = [
+                                ['label' => __('user.delivery_address_name', 'Nome'), 'valor' => trim($nomeEndRed . ' ' . $suiteEndRed)],
+                                ['label' => __('user.address_1', 'Endereço 1'), 'valor' => '7120 Sampey Rd.'],
+                                ['label' => __('user.address_2', 'Endereço 2'), 'valor' => 'Suite 106'],
+                                ['label' => __('user.delivery_address_city', 'Cidade'), 'valor' => 'Groveland'],
+                                ['label' => __('user.delivery_address_state', 'Estado'), 'valor' => 'FL'],
+                                ['label' => __('user.delivery_address_zip', 'CEP (ZIP Code)'), 'valor' => '34786'],
+                                ['label' => __('user.delivery_address_country', 'País'), 'valor' => __('user.delivery_address_country_value', 'Estados Unidos')],
+                            ];
+                            ?>
+                            <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint', 'Use este endereço ao comprar em lojas americanas. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
+                            <div class="alert alert-warning py-2 small mb-3">
+                                <i class="fas fa-exclamation-triangle me-1"></i>
+                                <?= __('user.delivery_address_name_hint', 'Importante: no campo de nome, coloque o seu nome seguido do número da sua suíte, exatamente como abaixo. É assim que identificamos o seu pacote.') ?>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-2" id="tabelaEnderecoRed">
+                                    <tbody>
+                                    <?php foreach ($linhasEndRed as $linhaEndRed): ?>
+                                        <tr>
+                                            <th class="text-muted fw-normal small" style="width: 40%;"><?= htmlspecialchars((string) $linhaEndRed['label'], ENT_QUOTES, 'UTF-8') ?></th>
+                                            <td class="fw-semibold"><?= htmlspecialchars((string) $linhaEndRed['valor'], ENT_QUOTES, 'UTF-8') ?></td>
+                                            <td class="text-end" style="width: 1%;">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary btn-copiar-end-red"
+                                                        data-copiar="<?= htmlspecialchars((string) $linhaEndRed['valor'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        title="<?= htmlspecialchars(__('user.delivery_address_copy', 'Copiar'), ENT_QUOTES, 'UTF-8') ?>">
+                                                    <i class="far fa-copy"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p class="small mb-0">
+                                <i class="far fa-clock me-1"></i>
+                                <strong><?= __('user.delivery_address_hours_label', 'Recebimento:') ?></strong>
+                                <?= __('user.delivery_address_hours', 'horário comercial, de segunda a sexta.') ?>
+                            </p>
+                            <script>
+                            (function () {
+                                document.querySelectorAll('.btn-copiar-end-red').forEach(function (btn) {
+                                    btn.addEventListener('click', function () {
+                                        var texto = btn.getAttribute('data-copiar') || '';
+                                        var marcarCopiado = function () {
+                                            var icone = btn.querySelector('i');
+                                            if (!icone) return;
+                                            icone.className = 'fas fa-check';
+                                            setTimeout(function () { icone.className = 'far fa-copy'; }, 1500);
+                                        };
+                                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                                            navigator.clipboard.writeText(texto).then(marcarCopiado).catch(function () {});
+                                        } else {
+                                            var campo = document.createElement('textarea');
+                                            campo.value = texto;
+                                            document.body.appendChild(campo);
+                                            campo.select();
+                                            try { document.execCommand('copy'); marcarCopiado(); } catch (e) {}
+                                            document.body.removeChild(campo);
+                                        }
+                                    });
+                                });
+                            })();
+                            </script>
+                        <?php else: ?>
+                            <?php
+                            // Cliente sem suíte no cadastro: não dá para montar o endereço completo, então segue pelo WhatsApp.
+                            $emailEndWa = trim((string) ($usuario['email'] ?? ''));
+                            $linhasEndWa = ['Olá! Gostaria de saber o meu endereço de entrega (redirecionamento) para comprar em lojas americanas.', ''];
+                            if ($nomeEndRed !== '') $linhasEndWa[] = 'Nome: ' . $nomeEndRed;
+                            if ($emailEndWa !== '') $linhasEndWa[] = 'E-mail: ' . $emailEndWa;
+                            $urlEndWa = \App\Services\PagamentoWhatsappService::urlAtendimento(implode("\n", $linhasEndWa));
+                            ?>
+                            <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint_whatsapp', 'Para comprar em lojas americanas, chame a nossa equipe no WhatsApp para receber o seu endereço de entrega. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
+                            <a href="<?= htmlspecialchars($urlEndWa, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-success w-100" style="max-width: 420px;">
+                                <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Chamar no WhatsApp para saber meu endereço de entrega') ?>
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
