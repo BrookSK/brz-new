@@ -13,7 +13,7 @@
                         <div class="card-body">
                             <h5 class="card-title"><i class="fas fa-map-marker-alt text-primary"></i> <?= __('contact.address', 'Endereço') ?></h5>
                             <p class="text-muted mb-0">
-                                <?= __('contact.address_value', 'Estados Unidos - Carolina do Norte') ?>
+                                <?= __('contact.address_value', 'Estados Unidos - Groveland, Flórida') ?>
                             </p>
                         </div>
                     </div>
