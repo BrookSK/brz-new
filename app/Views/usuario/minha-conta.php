@@ -205,7 +205,7 @@
                         <?php if ($suiteEndRed !== ''): ?>
                             <?php
                             $linhasEndRed = [
-                                ['label' => __('user.delivery_address_name', 'Nome'), 'valor' => trim($nomeEndRed . ' ' . $suiteEndRed)],
+                                ['label' => __('user.delivery_address_name', 'Nome'), 'valor' => trim($nomeEndRed . ' - Suite ' . $suiteEndRed)],
                                 ['label' => __('user.address_1', 'Endereço 1'), 'valor' => '7120 Sampey Rd.'],
                                 ['label' => __('user.address_2', 'Endereço 2'), 'valor' => 'Suite 106'],
                                 ['label' => __('user.delivery_address_city', 'Cidade'), 'valor' => 'Groveland'],
@@ -217,7 +217,7 @@
                             <p class="text-muted mb-3 small"><?= __('user.delivery_address_hint', 'Use este endereço ao comprar em lojas americanas. Seus produtos serão recebidos no nosso armazém e enviados para o Brasil.') ?></p>
                             <div class="alert alert-warning py-2 small mb-3">
                                 <i class="fas fa-exclamation-triangle me-1"></i>
-                                <?= __('user.delivery_address_name_hint', 'Importante: no campo de nome, coloque o seu nome seguido do número da sua suíte, exatamente como abaixo. É assim que identificamos o seu pacote.') ?>
+                                <?= __('user.delivery_address_name_hint', 'Importante: no campo de nome, coloque o seu nome seguido de "- Suite" e o número da sua suíte, exatamente como abaixo (ex.: João Silva - Suite 1234). É assim que identificamos o seu pacote. Já a "Suite 106" do Endereço 2 é a sala do nosso armazém e também precisa estar no endereço.') ?>
                             </div>
                             <div class="table-responsive">
                                 <table class="table table-sm align-middle mb-2" id="tabelaEnderecoRed">
