@@ -210,7 +210,7 @@
                                 ['label' => __('user.address_2', 'Endereço 2'), 'valor' => 'Suite 106'],
                                 ['label' => __('user.delivery_address_city', 'Cidade'), 'valor' => 'Groveland'],
                                 ['label' => __('user.delivery_address_state', 'Estado'), 'valor' => 'FL'],
-                                ['label' => __('user.delivery_address_zip', 'CEP (ZIP Code)'), 'valor' => '34786'],
+                                ['label' => __('user.delivery_address_zip', 'CEP (ZIP Code)'), 'valor' => '34736'],
                                 ['label' => __('user.delivery_address_country', 'País'), 'valor' => __('user.delivery_address_country_value', 'Estados Unidos')],
                             ];
                             ?>
