@@ -282,6 +282,16 @@
                                 <i class="fab fa-whatsapp me-1"></i><?= __('user.delivery_address_whatsapp_btn', 'Chamar no WhatsApp para saber meu endereço de entrega') ?>
                             </a>
                         <?php endif; ?>
+                        <div class="alert alert-warning small mt-3 mb-0">
+                            <p class="mb-1"><strong>⚠️ <?= __('user.delivery_amazon_title', 'IMPORTANTE - AMAZON:') ?></strong></p>
+                            <p class="mb-1"><?= __('user.delivery_amazon_business', 'Na sua conta da Amazon, você precisa configurar a entrega para o nosso endereço como endereço comercial.') ?></p>
+                            <p class="mb-1"><?= __('user.delivery_amazon_option', 'Selecione a opção de entrega:') ?></p>
+                            <ul class="mb-1 ps-3">
+                                <li><?= __('user.delivery_amazon_hours', 'Segunda a sexta, em horário comercial, das 9h às 17h.') ?></li>
+                                <li><?= __('user.delivery_amazon_closed', 'Fechado aos sábados e domingos. Não recebemos entregas nesses dias.') ?></li>
+                            </ul>
+                            <p class="mb-0"><?= __('user.delivery_amazon_warning', 'Se não configurar assim, a Amazon não vai conseguir entregar e seu pacote pode voltar.') ?></p>
+                        </div>
                     </div>
                 </div>
             </div>
