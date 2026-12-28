@@ -47,6 +47,10 @@ class Router {
             if (strpos($path, '/admin/estoque/relatorios/movimentacao') === 0) {
                 return;
             }
+            // Consultas automáticas da tela de envio de e-mails (a cada 30s / a cada tecla) só encheriam a auditoria
+            if (in_array($path, ['/admin/envio-emails/previa', '/admin/envio-emails/envios', '/admin/envio-emails/contar', '/admin/envio-emails/processar'], true)) {
+                return;
+            }
             if (session_status() === PHP_SESSION_NONE) {
                 @session_start();
             }

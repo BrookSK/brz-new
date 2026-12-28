@@ -505,6 +505,25 @@ $router->post('/admin/descricao-produtos/aprovar-lote', 'AdminDescricaoProdutosC
 $router->post('/admin/descricao-produtos/reprovar-lote', 'AdminDescricaoProdutosController', 'reprovarLote');
 
 
+// Envio de E-mails para clientes (fila com limite por hora)
+$router->get('/admin/envio-emails', 'AdminEnvioEmailsController', 'index');
+$router->get('/admin/envio-emails/clientes', 'AdminEnvioEmailsController', 'clientes');
+$router->get('/admin/envio-emails/envios', 'AdminEnvioEmailsController', 'envios');
+$router->get('/admin/envio-emails/detalhes', 'AdminEnvioEmailsController', 'detalhes');
+$router->post('/admin/envio-emails/contar', 'AdminEnvioEmailsController', 'contar');
+$router->post('/admin/envio-emails/previa', 'AdminEnvioEmailsController', 'previa');
+$router->post('/admin/envio-emails/teste', 'AdminEnvioEmailsController', 'teste');
+$router->post('/admin/envio-emails/enviar', 'AdminEnvioEmailsController', 'enviar');
+$router->post('/admin/envio-emails/acao', 'AdminEnvioEmailsController', 'acao');
+$router->post('/admin/envio-emails/processar', 'AdminEnvioEmailsController', 'processar');
+$router->post('/admin/envio-emails/salvar-modelo', 'AdminEnvioEmailsController', 'salvarModelo');
+$router->post('/admin/envio-emails/excluir-modelo', 'AdminEnvioEmailsController', 'excluirModelo');
+$router->post('/admin/envio-emails/config', 'AdminEnvioEmailsController', 'config');
+
+// Descadastro dos avisos (link no rodapé do e-mail)
+$router->get('/email/descadastrar', 'EmailMassaPublicoController', 'descadastrar');
+$router->post('/email/descadastrar', 'EmailMassaPublicoController', 'descadastrar');
+
 // Email Marketing Inteligente
 $router->get('/admin/email-marketing', 'AdminEmailMarketingController', 'index');
 $router->post('/admin/email-marketing/gerar', 'AdminEmailMarketingController', 'gerarCampanhas');

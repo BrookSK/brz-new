@@ -143,6 +143,7 @@ $router->post('/assessoria/aceitar-disclaimer', 'AssessoriaController', 'aceitar
 $router->get('/cron/assessoria/limpar-temporarios', 'AssessoriaController', 'cronLimparTemporarios');
 $router->get('/cron/clube/rendimento', 'ClubeController', 'cronRendimento');
 $router->get('/cron/backup', 'CronBackupController', 'run');
+$router->get('/cron/envio-emails', 'EmailMassaPublicoController', 'cron');
 $router->get('/cron/pacotes/armazenamento', 'CronPacotesController', 'verificarArmazenamento');
 
 // Área Administrativa - Novos Controllers

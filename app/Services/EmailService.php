@@ -328,7 +328,8 @@ class EmailService {
 
             fwrite($fp, $data . "\r\n.\r\n");
             $this->smtpExpect($fp, [250]);
-            $this->smtpCmd($fp, 'QUIT', [221]);
+            // Aqui o servidor já aceitou o e-mail: erro no QUIT não pode virar falha (geraria reenvio duplicado).
+            try { $this->smtpCmd($fp, 'QUIT', [221]); } catch (\Exception $e) {}
         } finally {
             fclose($fp);
         }

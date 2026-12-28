@@ -270,6 +270,7 @@ function renderAdminSidebar($activePage = '') {
         'live-shop-reports' => ['icon' => 'fas fa-chart-line', 'label' => __('admin.menu.reports', 'Relatórios'), 'url' => '/admin/live-shop/reports', 'roles' => ['admin', 'vendedor']],
         'quickbooks' => ['icon' => 'fas fa-calculator', 'label' => __('admin.menu.quickbooks', 'QuickBooks'), 'url' => '/admin/quickbooks', 'roles' => ['admin']],
         'marketing-calendario' => ['icon' => 'fas fa-calendar-alt', 'label' => __('admin.menu.calendar', 'Calendário'), 'url' => '/admin/marketing-calendar', 'roles' => ['admin']],
+        'envio-emails' => ['icon' => 'fas fa-paper-plane', 'label' => __('admin.menu.bulk_email', 'Envio de E-mails'), 'url' => '/admin/envio-emails', 'roles' => ['admin']],
         'email-marketing' => ['icon' => 'fas fa-envelope-open-text', 'label' => __('admin.menu.email_marketing', 'Email Marketing'), 'url' => '/admin/email-marketing', 'roles' => ['admin']],
         'cart-recovery' => ['icon' => 'fas fa-cart-arrow-down', 'label' => __('admin.menu.cart_recovery', 'Recuperação Carrinho'), 'url' => '/admin/cart-recovery', 'roles' => ['admin','vendedor']],
         'mapa-calor-site' => ['icon' => 'fas fa-fire', 'label' => __('admin.menu.heatmap', 'Mapa de Calor'), 'url' => '/admin/mapa-calor-site', 'roles' => ['admin']],
@@ -467,7 +468,7 @@ function renderAdminSidebar($activePage = '') {
                 __('admin.sidebar.financial', 'Financeiro') => ['icon' => 'fas fa-credit-card', 'items' => ['pagamentos', 'relatorio-geral', 'relatorio-trimestral', 'despesas', 'comissoes-global', 'clube-recargas', 'quickbooks']],
                 __('admin.sidebar.demands', 'Demandas') => ['icon' => 'fas fa-tasks', 'items' => ['demandas-minhas', 'demandas-nova', 'demandas-painel', 'demandas-concluidos', 'demandas-arquivados']],
                 __('admin.sidebar.live_shop', 'Live Shop') => ['icon' => 'fas fa-video', 'items' => ['live-shop', 'live-shop-create', 'live-shop-orders', 'live-shop-reports']],
-                __('admin.sidebar.marketing', 'Marketing') => ['icon' => 'fas fa-bullhorn', 'items' => ['marketing-calendario', 'email-marketing', 'cart-recovery', 'mapa-calor-site', 'cupons']],
+                __('admin.sidebar.marketing', 'Marketing') => ['icon' => 'fas fa-bullhorn', 'items' => ['marketing-calendario', 'envio-emails', 'email-marketing', 'cart-recovery', 'mapa-calor-site', 'cupons']],
                 __('admin.sidebar.forwarding', 'Redirecionamento') => ['icon' => 'fas fa-truck-fast', 'items' => ['redirecionamento-envios', 'redirecionamento-divergencias', 'redirecionamento-clientes', 'redirecionamento-tabela-pesos', 'redirecionamento-pagamentos', 'redirecionamento-comprovantes', 'redirecionamento-coletas', 'redirecionamento-envios-sede']],
                 __('admin.sidebar.settings', 'Configurações') => ['icon' => 'fas fa-cog', 'items' => ['configuracoes', 'cambioreal-health', 'carteira-config', 'email-logs', 'usuarios', 'desapego', 'desapego-pendentes', 'descontos', 'faq', 'copiloto', 'backup', 'documentacao-webhook']],
             ];
