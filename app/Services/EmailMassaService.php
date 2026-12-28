@@ -202,26 +202,39 @@ class EmailMassaService {
         return ['id' => $envioId, 'total' => count($lista)];
     }
 
-    public function listarEnvios(int $limite = 30): array {
+    public function contarEnvios(): int {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM email_massa_envios')->fetchColumn();
+    }
+
+    /** Envios ainda com e-mail para sair (não depende da página aberta na lista). */
+    public function contarEmAndamento(): int {
+        return (int) $this->pdo->query("SELECT COUNT(*) FROM email_massa_envios WHERE status = 'enviando'")->fetchColumn();
+    }
+
+    public function listarEnvios(int $pagina = 1, int $porPagina = 10): array {
         return $this->pdo->query("SELECT e.id, e.assunto, e.destino, e.status, e.total, e.created_at,
                 SUM(f.status = 'enviado') AS enviados,
                 SUM(f.status = 'falhou') AS falhas,
                 SUM(f.status IN ('pendente', 'enviando')) AS pendentes
             FROM email_massa_envios e LEFT JOIN email_massa_fila f ON f.envio_id = e.id
             GROUP BY e.id, e.assunto, e.destino, e.status, e.total, e.created_at
-            ORDER BY e.id DESC LIMIT " . (int) $limite)->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            ORDER BY e.id DESC LIMIT " . $porPagina . ' OFFSET ' . (max(1, $pagina) - 1) * $porPagina)->fetchAll(\PDO::FETCH_ASSOC) ?: [];
     }
 
-    public function detalhes(int $id): ?array {
+    public function detalhes(int $id, int $pagina = 1, int $porPagina = 25): ?array {
         $st = $this->pdo->prepare('SELECT * FROM email_massa_envios WHERE id = ?');
         $st->execute([$id]);
         $envio = $st->fetch(\PDO::FETCH_ASSOC);
         if (!$envio) return null;
+        $st = $this->pdo->prepare('SELECT COUNT(*) FROM email_massa_fila WHERE envio_id = ?');
+        $st->execute([$id]);
+        $paginas = max(1, (int) ceil((int) $st->fetchColumn() / $porPagina));
+        $pagina = max(1, min($paginas, $pagina));
         // Falhas primeiro: é o que a pessoa precisa ver.
         $st = $this->pdo->prepare("SELECT nome, email, status, erro, enviado_em FROM email_massa_fila
-            WHERE envio_id = ? ORDER BY (status = 'falhou') DESC, (status = 'enviado') DESC, id LIMIT 300");
+            WHERE envio_id = ? ORDER BY (status = 'falhou') DESC, (status = 'enviado') DESC, id LIMIT {$porPagina} OFFSET " . ($pagina - 1) * $porPagina);
         $st->execute([$id]);
-        return ['envio' => $envio, 'destinatarios' => $st->fetchAll(\PDO::FETCH_ASSOC) ?: []];
+        return ['envio' => $envio, 'destinatarios' => $st->fetchAll(\PDO::FETCH_ASSOC) ?: [], 'pagina' => $pagina, 'paginas' => $paginas];
     }
 
     public function acao(int $id, string $acao): void {

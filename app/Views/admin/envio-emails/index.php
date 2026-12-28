@@ -3,6 +3,8 @@ $title = __('admin.bulk_email.page_title', 'Envio de E-mails - Admin');
 $sidebarActive = 'envio-emails';
 $h = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $js = [
+    'pagina' => __('admin.bulk_email.page_of', 'Página {p} de {t}'),
+    'andamento' => __('admin.bulk_email.in_progress', '{n} em andamento'),
     'avisoLimite' => __('admin.bulk_email.limit_notice', 'Os e-mails não saem todos de uma vez: o sistema envia até {n} por hora, para não sobrecarregar o servidor nem cair no spam. Você pode mudar esse limite no fim da página.'),
     'erro' => __('admin.bulk_email.js_error', 'Algo deu errado. Recarregue a página e tente de novo.'),
     'carregando' => __('admin.bulk_email.js_loading', 'Carregando...'),
@@ -135,11 +137,13 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     </div>
 
     <div class="card border-0 shadow-sm mt-3">
-        <div class="card-header bg-white d-flex flex-wrap justify-content-between gap-2">
-            <span class="fw-semibold"><?= __('admin.bulk_email.sends', 'Envios') ?></span>
-            <span class="small text-muted" id="vagas"></span>
-        </div>
-        <div id="statusServidor" class="alert alert-danger small m-3 mb-0 d-none"></div>
+        <button type="button" class="card-header bg-white border-0 w-100 text-start d-flex flex-wrap justify-content-between align-items-center gap-2 collapsed" data-bs-toggle="collapse" data-bs-target="#boxEnvios" aria-expanded="false" aria-controls="boxEnvios">
+            <span class="fw-semibold"><?= __('admin.bulk_email.sends', 'Envios') ?> <span class="badge bg-secondary" id="totalEnvios">0</span> <span class="badge bg-primary d-none" id="andamento"></span></span>
+            <i class="fas fa-chevron-down small"></i>
+        </button>
+        <div id="statusServidor" class="alert alert-danger small m-3 d-none"></div>
+        <div class="collapse" id="boxEnvios">
+        <p class="small text-muted px-3 pt-2 mb-1" id="vagas"></p>
         <div class="table-responsive">
             <table class="table align-middle mb-0">
                 <thead><tr>
@@ -153,11 +157,16 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 <tbody id="envios"></tbody>
             </table>
         </div>
+        <div id="pagEnvios" class="p-2"></div>
+        </div>
     </div>
 
     <div class="card border-0 shadow-sm mt-3">
-        <div class="card-header bg-white fw-semibold"><?= __('admin.bulk_email.settings', 'Limite e envio automático') ?></div>
-        <div class="card-body">
+        <button type="button" class="card-header bg-white border-0 w-100 text-start d-flex justify-content-between align-items-center gap-2 collapsed" data-bs-toggle="collapse" data-bs-target="#boxLimite" aria-expanded="false" aria-controls="boxLimite">
+            <span class="fw-semibold"><?= __('admin.bulk_email.settings', 'Limite e envio automático') ?> <span class="badge bg-warning text-dark d-none" id="cronSelo"><?= __('admin.bulk_email.cron_badge', 'Envio automático desligado') ?></span></span>
+            <i class="fas fa-chevron-down small"></i>
+        </button>
+        <div class="collapse" id="boxLimite"><div class="card-body">
             <label class="form-label" for="limite"><?= __('admin.bulk_email.limit', 'Máximo de e-mails por hora') ?></label>
             <div class="input-group mb-1" style="max-width:260px;">
                 <input type="number" id="limite" class="form-control" min="1" max="<?= \App\Services\EmailMassaService::LIMITE_MAXIMO ?>" value="<?= (int) $limiteHora ?>">
@@ -170,7 +179,7 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 <code class="d-block mt-2 user-select-all" style="word-break:break-all;">*/5 * * * * curl -fsS "<?= $h($cronUrl) ?>" &gt;/dev/null 2&gt;&amp;1</code>
             </div>
             <p id="cronOk" class="small text-success mb-0 d-none"><i class="fas fa-check-circle me-1"></i><?= __('admin.bulk_email.cron_on', 'Envio automático ativo. Pode fechar esta página.') ?></p>
-        </div>
+        </div></div>
     </div>
 </div>
 
@@ -178,8 +187,9 @@ $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title" id="detTitulo"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="<?= $h(__('admin.bulk_email.close', 'Fechar')) ?>"></button></div>
         <div class="modal-body">
-            <p class="small text-muted"><?= __('admin.bulk_email.details_hint', 'Mostra até 300 clientes, com as falhas primeiro.') ?></p>
+            <p class="small text-muted"><?= __('admin.bulk_email.details_hint', 'As falhas aparecem primeiro.') ?></p>
             <table class="table table-sm"><tbody id="detLinhas"></tbody></table>
+            <div id="pagDetalhes"></div>
         </div>
     </div></div>
 </div>
@@ -361,6 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (!r.success) return;
                 chave = novaChave();
                 aviso(r.message, true);
+                pagina = 1; bootstrap.Collapse.getOrCreateInstance($('boxEnvios'), { toggle: false }).show();
                 atualizar().then(processar);
             });
         });
@@ -370,9 +381,24 @@ document.addEventListener('DOMContentLoaded', function () {
     var CORES = { enviando: 'primary', pausado: 'warning text-dark', concluido: 'success', cancelado: 'secondary', pendente: 'light text-dark', enviado: 'success', falhou: 'danger', descadastrado: 'secondary' };
     function selo(s) { return el('span', 'badge bg-' + (CORES[s] || 'secondary'), T['s_' + s] || s); }
     function dataBr(s) { var p = (s || '').split(/[- :]/); return p.length < 5 ? '' : p[2] + '/' + p[1] + ' ' + p[3] + ':' + p[4]; }
-    var temFila = false;
+    var temFila = false, pagina = 1, pedidoEnvios = 0;
+    function paginar(box, atual, total, ir) {
+        box.replaceChildren();
+        if (total < 2) return;
+        var n = el('div', 'd-flex justify-content-center align-items-center gap-2');
+        function bt(rotulo, p, off) { var b = el('button', 'btn btn-sm btn-outline-secondary', rotulo); b.type = 'button'; b.disabled = off; b.addEventListener('click', function () { ir(p, b); }); return b; }
+        n.append(bt('‹', atual - 1, atual <= 1), el('span', 'small text-muted', fmt(T.pagina, { p: atual, t: total })), bt('›', atual + 1, atual >= total));
+        box.append(n);
+    }
     function atualizar() {
-        return get('/envios').then(function (d) {
+        var n = ++pedidoEnvios;
+        return get('/envios?pagina=' + pagina).then(function (d) {
+            if (n !== pedidoEnvios) return; // chegou resposta de uma página que já foi trocada
+            pagina = d.pagina; temFila = d.em_andamento > 0;
+            $('totalEnvios').textContent = d.total;
+            $('andamento').textContent = fmt(T.andamento, { n: d.em_andamento }); $('andamento').classList.toggle('d-none', !temFila);
+            $('cronSelo').classList.toggle('d-none', d.cron_ok);
+            paginar($('pagEnvios'), d.pagina, d.paginas, function (p) { pagina = p; atualizar(); });
             limite = d.limite;
             $('avisoLimite').textContent = fmt(T.avisoLimite, { n: d.limite });
             $('vagas').textContent = fmt(T.vagas, { usados: Math.max(0, d.limite - d.vagas), limite: d.limite });
@@ -381,11 +407,10 @@ document.addEventListener('DOMContentLoaded', function () {
             if (d.ultimo_erro) msg += (msg ? ' ' : '') + T.erroServidor + ' ' + d.ultimo_erro;
             $('statusServidor').textContent = msg; $('statusServidor').classList.toggle('d-none', !msg);
 
-            var tb = $('envios'); tb.replaceChildren(); temFila = false;
+            var tb = $('envios'); tb.replaceChildren();
             if (!d.envios.length) { var tr0 = el('tr'), td0 = el('td', 'text-muted text-center py-4', T.vazio); td0.colSpan = 6; tr0.append(td0); tb.append(tr0); }
             d.envios.forEach(function (e) {
                 var env = +e.enviados, fal = +e.falhas, tot = +e.total;
-                if (e.status === 'enviando' && +e.pendentes) temFila = true;
                 var tr = el('tr');
                 tr.append(el('td', 'small text-nowrap', dataBr(e.created_at)), el('td', '', e.assunto), el('td', 'small', T['d_' + e.destino] || e.destino));
                 var p = el('td'), barra = el('div', 'progress'), bar = el('div', 'progress-bar'); barra.style.height = '6px'; bar.style.width = (tot ? (env + fal) / tot * 100 : 0) + '%'; barra.append(bar);
@@ -403,8 +428,8 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }).catch(function () {});
     }
-    function abrirDetalhes(btn, id) {
-        rodar(btn, get('/detalhes?id=' + id)).then(function (d) {
+    function abrirDetalhes(btn, id, pag) {
+        rodar(btn, get('/detalhes?id=' + id + '&pagina=' + (pag || 1))).then(function (d) {
             if (!d.success) return;
             $('detTitulo').textContent = d.envio.assunto;
             var tb = $('detLinhas'); tb.replaceChildren();
@@ -413,6 +438,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 s.append(selo(c.status)); if (c.enviado_em) s.append(' ' + dataBr(c.enviado_em)); if (c.erro) s.append(el('div', 'text-danger', c.erro));
                 tr.append(a, s); tb.append(tr);
             });
+            paginar($('pagDetalhes'), d.pagina, d.paginas, function (p, b) { abrirDetalhes(b, id, p); });
             bootstrap.Modal.getOrCreateInstance($('modalDetalhes')).show();
         });
     }

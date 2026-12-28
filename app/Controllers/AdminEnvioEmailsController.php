@@ -123,9 +123,16 @@ class AdminEnvioEmailsController extends Controller {
     public function envios(Request $request) {
         $agora = date('Y-m-d H:i:s');
         $pausa = $this->service->getConfig('pausa_ate');
+        $total = $this->service->contarEnvios();
+        $paginas = max(1, (int) ceil($total / 10));
+        $pagina = max(1, min($paginas, (int) $request->getParam('pagina', 1)));
         $this->json([
             'success' => true,
-            'envios' => $this->service->listarEnvios(),
+            'envios' => $this->service->listarEnvios($pagina, 10),
+            'total' => $total,
+            'pagina' => $pagina,
+            'paginas' => $paginas,
+            'em_andamento' => $this->service->contarEmAndamento(),
             'limite' => $this->service->getLimiteHora(),
             'vagas' => $this->service->vagasNaHora(),
             'ultimo_cron' => $this->service->getConfig('ultimo_cron'),
@@ -136,7 +143,7 @@ class AdminEnvioEmailsController extends Controller {
     }
 
     public function detalhes(Request $request) {
-        $d = $this->service->detalhes((int) $request->getParam('id', 0));
+        $d = $this->service->detalhes((int) $request->getParam('id', 0), (int) $request->getParam('pagina', 1));
         $this->json($d ? ['success' => true] + $d : ['success' => false, 'error' => __('admin.bulk_email.err_not_found', 'Envio não encontrado.')]);
     }
 
