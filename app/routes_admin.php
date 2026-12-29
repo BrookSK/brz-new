@@ -108,6 +108,7 @@ $router->post('/admin/usuarios/atualizar/{id}', 'AdminUsuariosController', 'atua
 $router->post('/admin/usuarios/excluir/{id}', 'AdminUsuariosController', 'excluir');
 $router->post('/admin/usuarios/atualizar-status/{id}', 'AdminUsuariosController', 'atualizarStatus');
 $router->post('/admin/usuarios/impersonar/{id}', 'AdminUsuariosController', 'impersonar');
+$router->post('/admin/usuarios/gerar-suite/{id}', 'AdminUsuariosController', 'gerarSuite');
 
 // Rotas de Relatórios
 $router->get('/admin/estoque/relatorios', 'AdminRelatoriosController', 'index');

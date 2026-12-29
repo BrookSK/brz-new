@@ -262,7 +262,7 @@ class AdminUsuariosController extends Controller {
                                     <span class="role-badge ' . $roleClass . '">' . $roleLabel . '</span>' . $desapeguistaBadge . '
                                 </div>
                                 <div class="user-email">' . $email . '</div>'
-                                . ($suite ? '<div class="user-suite">' . __('admin.users.suite_label', 'Suite:') . ' ' . $suite . '</div>' : '')
+                                . ($suite ? '<div class="user-suite">' . __('admin.users.suite_label', 'Suite:') . ' ' . $suite . '</div>' : $this->botaoGerarSuite($u))
                                 . $cadastroHtml .
                             '</div>
                         </div>
@@ -297,7 +297,7 @@ class AdminUsuariosController extends Controller {
                                     <span class="role-badge ' . $roleClass . '">' . $roleLabel . '</span>' . $desapeguistaBadge . '
                                 </div>
                                 <div class="user-email">' . $email . '</div>'
-                                . ($suite ? '<div class="user-suite">' . __('admin.users.suite_label', 'Suite:') . ' ' . $suite . '</div>' : '')
+                                . ($suite ? '<div class="user-suite">' . __('admin.users.suite_label', 'Suite:') . ' ' . $suite . '</div>' : $this->botaoGerarSuite($u))
                                 . $cadastroHtml .
                             '</div>
                         </div>
@@ -1195,9 +1195,12 @@ class AdminUsuariosController extends Controller {
         renderAdminSidebar('usuarios');
 
         echo '<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4">';
-        if (!empty($_SESSION['admin_email_aviso']) && is_array($_SESSION['admin_email_aviso'])) {
-            $avisoEmail = $_SESSION['admin_email_aviso'];
-            unset($_SESSION['admin_email_aviso']);
+        foreach (['admin_email_aviso', 'admin_suite_aviso'] as $chaveAviso) {
+            if (empty($_SESSION[$chaveAviso]) || !is_array($_SESSION[$chaveAviso])) {
+                continue;
+            }
+            $avisoEmail = $_SESSION[$chaveAviso];
+            unset($_SESSION[$chaveAviso]);
             echo '<div class="alert alert-' . (!empty($avisoEmail['ok']) ? 'success' : 'warning') . ' mt-3">' . htmlspecialchars((string) ($avisoEmail['msg'] ?? ''), ENT_QUOTES, 'UTF-8') . '</div>';
         }
         echo '
@@ -1263,7 +1266,7 @@ class AdminUsuariosController extends Controller {
                                         <p><strong>' . __('admin.users.field_email_short', 'Email') . ':</strong> ' . htmlspecialchars($usuario['email']) . '</p>
                                         <p><strong>' . __('admin.users.field_phone', 'Telefone') . ':</strong> ' . htmlspecialchars($usuario['telefone'] ?? 'N/A') . '</p>
                                         <p><strong>' . __('admin.users.field_cpf', 'CPF') . ':</strong> ' . htmlspecialchars($usuario['cpf'] ?? ($usuario['documento'] ?? 'N/A')) . '</p>
-                                        ' . (!empty($usuario['suite']) ? '<p><strong>' . __('admin.users.suite_label', 'Suite:') . '</strong> ' . (int) $usuario['suite'] . '</p>' : '') . '
+                                        ' . (!empty($usuario['suite']) ? '<p><strong>' . __('admin.users.suite_label', 'Suite:') . '</strong> ' . (int) $usuario['suite'] . '</p>' : $this->botaoGerarSuite($usuario)) . '
                                     </div>
                                     <div class="col-md-6">
                                         <p><strong>' . __('admin.users.birthdate_short', 'Data Nascimento:') . '</strong> ' . ($usuario['data_nascimento'] ? date('d/m/Y', strtotime($usuario['data_nascimento'])) : 'N/A') . '</p>
@@ -1458,6 +1461,50 @@ class AdminUsuariosController extends Controller {
             echo '<a href="/admin/usuarios/detalhes/' . $id . '" class="btn btn-secondary">' . __('admin.users.back', 'Voltar') . '</a>';
             exit;
         }
+    }
+
+    /** Botão "Gerar suite" para o cliente que ficou sem número (só aparece quando ele não tem). */
+    private function botaoGerarSuite(array $usuario): string {
+        if ((int) ($usuario['suite'] ?? 0) > 0 || !\App\Services\SuiteService::ehCliente($usuario)) {
+            return '';
+        }
+        $csrf = (string) (new AuthService())->getCSRFToken();
+        $confirma = str_replace('{nome}', (string) ($usuario['nome'] ?? ''), __('admin.users.suite_confirm', 'Gerar uma suite para {nome}?'));
+        return '<form method="POST" action="/admin/usuarios/gerar-suite/' . (int) $usuario['id'] . '" class="my-1" data-confirma="' . htmlspecialchars($confirma, ENT_QUOTES, 'UTF-8') . '" onsubmit="if(!confirm(this.dataset.confirma))return false;this.querySelector(\'button\').disabled=true;">'
+            . '<input type="hidden" name="csrf_token" value="' . htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') . '">'
+            . '<span class="badge bg-warning text-dark me-1">' . __('admin.users.no_suite', 'Sem suite') . '</span>'
+            . '<button type="submit" class="btn btn-sm btn-outline-primary py-0">' . __('admin.users.generate_suite', 'Gerar suite') . '</button>'
+            . '</form>';
+    }
+
+    public function gerarSuite(Request $request) {
+        $auth = new AuthService();
+        $auth->requerPerfis(['admin', 'suporte', 'vendedor']);
+        $id = (int) $request->getParam('id');
+
+        if (!$auth->validarCSRF((string) $request->getParam('csrf_token', ''))) {
+            $aviso = ['ok' => false, 'msg' => __('admin.users.invalid_csrf', 'Token de segurança inválido.')];
+        } else {
+            try {
+                $r = (new \App\Services\SuiteService())->gerar($id);
+                $msg = $r['nova']
+                    ? __('admin.users.suite_generated', 'Suite {suite} gerada. O cliente já vê o número e o endereço de entrega na conta dele.')
+                    : __('admin.users.suite_already', 'Este cliente já tem a suite {suite}. Nada foi alterado.');
+                $aviso = ['ok' => true, 'msg' => str_replace('{suite}', (string) $r['suite'], $msg)];
+            } catch (\PDOException $e) {
+                error_log('[GERAR_SUITE] usuario ' . $id . ': ' . $e->getMessage());
+                $aviso = ['ok' => false, 'msg' => __('admin.users.suite_error', 'Não foi possível gerar a suite. Tente de novo.')];
+            } catch (\RuntimeException $e) {
+                $aviso = ['ok' => false, 'msg' => $e->getMessage()];
+            }
+        }
+
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $_SESSION['admin_suite_aviso'] = $aviso;
+        header('Location: /admin/usuarios/detalhes/' . $id);
+        exit;
     }
 
     public function impersonar(Request $request) {
